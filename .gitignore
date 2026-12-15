@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+backend/storage/
+backend/.env
+
+# Node / Next.js
+node_modules/
+.next/
+out/
+frontend/.env*.local
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Backups & OS files
+backups/
+.DS_Store
+
+# Agent tooling cache
+.atl/

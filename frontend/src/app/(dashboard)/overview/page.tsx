@@ -1,0 +1,132 @@
+"use client";
+
+import Link from "next/link";
+
+import { StatusBadge } from "@/components/status-badge";
+import { Card, EmptyState, ErrorBox, PageHeader, Spinner, StatCard } from "@/components/ui";
+import { api } from "@/lib/api";
+import { formatDateTime, humanize } from "@/lib/format";
+import { useApi } from "@/lib/hooks";
+import type { Overview } from "@/lib/types";
+
+export default function OverviewPage() {
+  const { data, error, loading } = useApi(() => api<Overview>("/overview"), []);
+
+  if (loading && !data) return <Spinner />;
+  if (error) return <ErrorBox message={error} />;
+  if (!data) return null;
+
+  const attention =
+    (data.targets["UNKNOWN"] ?? 0) + (data.targets["REQUIRES_ACTION"] ?? 0);
+
+  return (
+    <div className="stack">
+      <PageHeader
+        title="Overview"
+        subtitle="What is happening across your groups and campaigns."
+        actions={
+          <>
+            <Link className="btn btn-secondary" href="/groups">
+              Register group
+            </Link>
+            <Link className="btn btn-primary" href="/campaigns">
+              New campaign
+            </Link>
+          </>
+        }
+      />
+
+      <div className="stats-grid">
+        <StatCard
+          label="Groups"
+          value={data.groups.total}
+          hint={`${data.groups.active} active`}
+        />
+        <StatCard label="Posts" value={data.posts.total} hint={`${data.posts.drafts} drafts`} />
+        <StatCard
+          label="Queued targets"
+          value={(data.targets["SCHEDULED"] ?? 0) + (data.targets["PENDING"] ?? 0)}
+          tone="info"
+          hint="scheduled or pending"
+        />
+        <StatCard
+          label="Published"
+          value={data.targets["PUBLISHED"] ?? 0}
+          tone="success"
+          hint="confirmed"
+        />
+        <StatCard
+          label="Failed"
+          value={data.targets["FAILED"] ?? 0}
+          tone="danger"
+          hint="need a look"
+        />
+        <StatCard
+          label="Needs attention"
+          value={attention}
+          tone="warning"
+          hint="unknown or requires action"
+        />
+      </div>
+
+      <div className="grid-2">
+        <Card title="Next executions">
+          {data.upcoming.length === 0 ? (
+            <EmptyState title="Nothing scheduled" hint="Upcoming campaigns will appear here." />
+          ) : (
+            <ul className="list-plain">
+              {data.upcoming.map((item) => (
+                <li key={item.id} className="list-row">
+                  <div>
+                    <div>{item.name}</div>
+                    <div className="muted" style={{ fontSize: "0.8rem" }}>
+                      {formatDateTime(item.scheduled_at)} · {item.target_count} destination
+                      {item.target_count === 1 ? "" : "s"}
+                    </div>
+                  </div>
+                  <StatusBadge status={item.status} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+
+        <Card title="Campaigns by status">
+          <div className="stack">
+            {Object.entries(data.campaigns).map(([status, count]) => (
+              <div key={status} className="list-row">
+                <StatusBadge status={status} />
+                <strong>{count}</strong>
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
+
+      <Card
+        title="Recent activity"
+        actions={
+          <Link href="/history" className="muted" style={{ fontSize: "0.85rem" }}>
+            View all
+          </Link>
+        }
+      >
+        {data.recent_activity.length === 0 ? (
+          <EmptyState title="No activity yet" />
+        ) : (
+          data.recent_activity.map((entry) => (
+            <div key={entry.id} className="activity-row">
+              <span className="activity-dot" />
+              <div>
+                <div>{humanize(entry.action.replaceAll(".", " · "))}</div>
+                <div className="muted" style={{ fontSize: "0.78rem" }}>
+                  {entry.entity_type} · {formatDateTime(entry.created_at)}
+                </div>
+              </div>
+            </div>
+          ))
+        )}
+      </Card>
+    </div>
+  );
+}

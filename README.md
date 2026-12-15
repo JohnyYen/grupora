@@ -1,0 +1,143 @@
+# Grupora
+
+**One post. Every community. One place.**
+
+A personal, self-hosted web app to create, schedule and track publications across multiple Facebook groups from a single place.
+
+The full product specification lives in [PRD.md](./PRD.md).
+
+## What it does
+
+- Register Facebook groups (or pages) as destinations, with tags, search and activation.
+- Write posts with text and images; drafts, duplication and preview.
+- Build campaigns: one post, many destinations, one scheduled time.
+- Durable scheduler: pending work survives restarts, retries cannot duplicate publications.
+- Per-destination execution monitor: `PENDING`, `SCHEDULED`, `PROCESSING`, `PUBLISHED`, `FAILED`, `CANCELLED`, `REQUIRES_ACTION`, `UNKNOWN`.
+- History, activity log and CSV/JSON export.
+- Facebook accounts, timezone, retry policy and scheduler settings.
+
+## Honest publishing model
+
+Facebook retired group publishing from the Graph API (April 2024). Grupora therefore ships two adapters:
+
+| Adapter | What it does |
+| --- | --- |
+| `official_graph` | Publishes to **Facebook Pages** through the official Graph API when a Page access token is configured. |
+| `manual_assist` | Prepares the exact approved content for a group, opens the destination and asks you to publish it yourself, then records the outcome. |
+
+Grupora does **not** bypass CAPTCHAs or anti-abuse controls, and no unofficial automation is presented as an official API. The architecture is adapter-based so new mechanisms can be added when they are compatible and authorized.
+
+## Architecture
+
+```
+Next.js (TypeScript)  ──REST──▶  FastAPI (Python)  ──▶  PostgreSQL
+                                     │
+                                     ├── APScheduler (tick trigger only)
+                                     ├── Publisher adapters (official / manual)
+                                     └── Local media storage (checksummed)
+```
+
+Key design points:
+
+- **The database is the queue.** Every target is claimed atomically (`UPDATE … WHERE status = 'SCHEDULED' RETURNING`) before an adapter runs, so restarts or concurrent workers cannot publish the same target twice.
+- **Content is immutable after approval.** Scheduling copies the post text and media into a campaign snapshot; later edits to the post never change what gets published.
+- **Unknown is never retried automatically.** A crashed or timed-out execution becomes `UNKNOWN`; you must resolve it (mark published or failed) before a retry is possible.
+- Modular monolith: each backend module separates domain rules, persistence, application services and HTTP routers.
+
+## Quick start (Docker Compose)
+
+```bash
+cp backend/.env.example backend/.env   # adjust secrets
+docker compose up --build
+```
+
+- Frontend: http://localhost:3000
+- API docs (Swagger): http://localhost:8000/docs
+
+Host ports can be changed when something is already using them:
+`GRUPORA_API_PORT=8010 GRUPORA_WEB_PORT=3010 GRUPORA_DB_PORT=5433 docker compose up --build`.
+
+Open the frontend and create the owner account on first run. Setup is available only once.
+
+Generate a strong secret for `GRUPORA_SECRET_KEY`:
+
+```bash
+openssl rand -hex 32
+```
+
+## Local development
+
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 20+, PostgreSQL 16+.
+
+```bash
+# Database
+docker compose up -d db
+
+# Backend
+cd backend
+cp .env.example .env
+uv sync
+uv run alembic upgrade head
+uv run uvicorn app.main:app --reload --port 8000
+
+# Frontend (another terminal)
+cd frontend
+npm install
+NEXT_PUBLIC_API_URL=http://localhost:8000/api npm run dev
+```
+
+## Configuration
+
+Backend settings are environment variables prefixed with `GRUPORA_` (see [backend/.env.example](./backend/.env.example)): database URL, secret key, CORS origins, media storage, scheduler cadence, retry policy and Graph API base URL.
+
+Frontend needs one variable at build time: `NEXT_PUBLIC_API_URL` (default `http://localhost:8000/api`).
+
+## Testing
+
+```bash
+# Backend: unit tests + integration tests against PostgreSQL
+cd backend
+docker compose -f ../docker-compose.yml up -d db
+uv run pytest
+
+# Frontend: type-check + production build
+cd frontend
+npm run build
+```
+
+The integration suite creates a `grupora_test` database, exercises the API with an ASGI client and covers the PRD critical cases: restart during execution, two jobs at the same time, group deactivated after scheduling, invalid media, connection errors, unknown outcomes, duplicate execution attempts and partial cancellation.
+
+## Backups
+
+```bash
+./scripts/backup.sh              # writes DB dump + media tarball to ./backups
+./scripts/restore.sh backups/grupora-db-<stamp>.sql backups/grupora-media-<stamp>.tar.gz
+```
+
+## Project layout
+
+```
+backend/
+  app/
+    core/           # config, database, security, exceptions
+    modules/        # auth, accounts, groups, content, campaigns, publishing,
+                    # executions, history, settings, overview, scheduler
+    infrastructure/ # publishers (adapters), scheduler runtime, media storage
+  alembic/          # migrations
+  tests/            # unit + integration
+frontend/
+  src/app/          # Next.js App Router pages
+  src/components/   # UI primitives
+  src/features/     # auth context
+  src/lib/          # API client, types, hooks, formatting
+scripts/            # backup / restore
+docker-compose.yml
+PRD.md
+```
+
+## Security notes
+
+- The API is single-owner and authenticated with JWT; the setup endpoint closes after the first account.
+- Facebook credentials are never stored in plain text: access tokens are encrypted at rest (Fernet, key derived from `GRUPORA_SECRET_KEY`) and never returned by the API.
+- Uploaded media is validated by binary signature, size limit and SHA-256 checksum.
+- When deploying to a VPS, serve the app behind HTTPS (reverse proxy) and change `GRUPORA_SECRET_KEY`.

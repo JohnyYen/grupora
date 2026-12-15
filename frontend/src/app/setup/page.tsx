@@ -1,0 +1,103 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { FormEvent, useEffect, useState } from "react";
+
+import { useAuth } from "@/features/auth/auth-context";
+import { api } from "@/lib/api";
+import { errorMessage } from "@/lib/format";
+import { Button, ErrorBox, Field, Input } from "@/components/ui";
+
+export default function SetupPage() {
+  const { setup } = useAuth();
+  const router = useRouter();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [allowed, setAllowed] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    api<{ setup_required: boolean }>("/auth/status")
+      .then((status) => setAllowed(status.setup_required))
+      .catch(() => setAllowed(false));
+  }, []);
+
+  async function onSubmit(event: FormEvent) {
+    event.preventDefault();
+    if (password !== confirm) {
+      setError("Passwords do not match");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await setup(email, password);
+      router.replace("/overview");
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="auth-shell">
+      <form className="auth-card" onSubmit={onSubmit}>
+        <div className="auth-title">
+          <div className="row gap">
+            <span className="brand-mark">G</span>
+            <h1>Create owner account</h1>
+          </div>
+          <p className="muted">
+            This installation has a single owner. The setup is available only once.
+          </p>
+        </div>
+
+        {allowed === false ? (
+          <div className="warning-box">
+            Setup is already complete. <Link href="/login">Sign in instead</Link>.
+          </div>
+        ) : null}
+
+        <Field label="Email">
+          <Input
+            type="email"
+            required
+            autoComplete="username"
+            value={email}
+            onChange={(event) => setEmail(event.target.value)}
+          />
+        </Field>
+        <Field label="Password" hint="At least 8 characters.">
+          <Input
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </Field>
+        <Field label="Confirm password">
+          <Input
+            type="password"
+            required
+            minLength={8}
+            autoComplete="new-password"
+            value={confirm}
+            onChange={(event) => setConfirm(event.target.value)}
+          />
+        </Field>
+
+        {error ? <ErrorBox message={error} /> : null}
+
+        <Button type="submit" loading={busy} disabled={allowed === false}>
+          Create account
+        </Button>
+      </form>
+    </main>
+  );
+}

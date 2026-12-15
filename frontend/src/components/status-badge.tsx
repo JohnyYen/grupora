@@ -1,0 +1,28 @@
+import { Badge } from "@/components/ui";
+import { humanize } from "@/lib/format";
+
+const TONES: Record<string, "neutral" | "success" | "warning" | "danger" | "info" | "muted"> = {
+  PUBLISHED: "success",
+  COMPLETED: "success",
+  CONNECTED: "success",
+  ACTIVE: "success",
+  READY: "info",
+  RUNNING: "info",
+  PROCESSING: "info",
+  SCHEDULED: "neutral",
+  PENDING: "neutral",
+  DRAFT: "neutral",
+  PARTIAL: "warning",
+  REQUIRES_ACTION: "warning",
+  UNAVAILABLE: "warning",
+  UNKNOWN: "danger",
+  FAILED: "danger",
+  CANCELLED: "muted",
+  INACTIVE: "muted",
+  DISCONNECTED: "muted",
+  ARCHIVED: "muted",
+};
+
+export function StatusBadge({ status }: { status: string }) {
+  return <Badge tone={TONES[status] ?? "neutral"}>{humanize(status)}</Badge>;
+}

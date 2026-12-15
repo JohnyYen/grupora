@@ -1,0 +1,46 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: grupora
+      POSTGRES_PASSWORD: grupora
+      POSTGRES_DB: grupora
+    ports:
+      - "${GRUPORA_DB_PORT:-5432}:5432"
+    volumes:
+      - grupora_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U grupora -d grupora"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    environment:
+      GRUPORA_DATABASE_URL: postgresql+asyncpg://grupora:grupora@db:5432/grupora
+      GRUPORA_SECRET_KEY: ${GRUPORA_SECRET_KEY:-dev-secret-change-me-in-production-please-0123456789}
+      GRUPORA_CORS_ORIGINS: http://localhost:3000
+      GRUPORA_SCHEDULER_ENABLED: "true"
+      GRUPORA_MEDIA_ROOT: /app/storage/media
+    ports:
+      - "${GRUPORA_API_PORT:-8000}:8000"
+    volumes:
+      - grupora_media:/app/storage/media
+    depends_on:
+      db:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: http://localhost:8000/api
+    ports:
+      - "${GRUPORA_WEB_PORT:-3000}:3000"
+    depends_on:
+      - backend
+
+volumes:
+  grupora_pgdata:
+  grupora_media:
