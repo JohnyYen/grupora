@@ -34,5 +34,5 @@ test("registers a group and toggles its status", async ({ page }) => {
 test("filters groups by status", async ({ page }) => {
   await page.goto("/groups");
   await page.locator("select").first().selectOption("INACTIVE");
-  await expect(page.getByText("No groups yet")).toBeVisible();
+  await expect(page.getByText("No groups match your filters")).toBeVisible();
 });
