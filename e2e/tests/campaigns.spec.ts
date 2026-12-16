@@ -1,0 +1,43 @@
+import { expect, test } from "@playwright/test";
+
+import {
+  apiToken,
+  seedGroup,
+  seedPost,
+} from "../helpers/api";
+import { nowAsDateTimeLocal, unique, uniqueGroupUrl } from "../helpers/app";
+
+test("schedules a campaign for a post and one destination group", async ({ page, request }) => {
+  const token = await apiToken(request);
+  const group = await seedGroup(request, token, unique("Campaign Group"), uniqueGroupUrl());
+  const post = await seedPost(request, token, unique("Campaign Post"), "Campaign body text.");
+  const name = unique("E2E Campaign");
+
+  await page.goto("/campaigns");
+  await page.getByRole("button", { name: "New campaign" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "New campaign" });
+  await dialog.getByLabel("Campaign name").fill(name);
+  await expect(dialog.getByLabel("Post").locator(`option[value="${post.id}"]`)).toBeAttached();
+  await dialog.getByLabel("Post").selectOption(post.id);
+
+  const checkbox = dialog.getByRole("checkbox", { name: new RegExp(group.name) });
+  await expect(checkbox).toBeVisible();
+  await checkbox.check();
+
+  await dialog.getByLabel("Date and time").fill(nowAsDateTimeLocal());
+  await dialog.getByLabel("Timezone").fill("UTC");
+
+  await dialog.getByRole("button", { name: /^Schedule/ }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = page.locator("tbody tr").filter({ hasText: name });
+  await expect(row).toBeVisible();
+  await expect(row.getByText("1 destination")).toBeVisible();
+  await expect(row.getByText("UTC")).toBeVisible();
+
+  await row.getByRole("button", { name: "Details" }).click();
+  const detail = page.getByRole("dialog", { name: `Campaign · ${name}` });
+  await expect(detail.getByRole("link", { name: group.name })).toBeVisible();
+  await expect(detail.getByText("Scheduled", { exact: true }).first()).toBeVisible();
+});
