@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useDeferredValue, useRef, useState } from "react";
+import { FormEvent, useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { AuthedImage } from "@/components/authed-image";
 import { StatusBadge } from "@/components/status-badge";
@@ -12,7 +12,9 @@ import {
   Field,
   Input,
   Modal,
+  Notice,
   PageHeader,
+  Pagination,
   Select,
   Spinner,
   Textarea,
@@ -23,6 +25,18 @@ import { useApi } from "@/lib/hooks";
 import type { Post, PostPage, PostStatus } from "@/lib/types";
 
 const MAX_CONTENT = 63206;
+
+type RowAction = "duplicate" | "delete";
+
+interface RowBusy {
+  id: string;
+  action: RowAction;
+}
+
+interface PageNotice {
+  tone: "success" | "error";
+  message: string;
+}
 
 export default function PostsPage() {
   const [search, setSearch] = useState("");
@@ -48,7 +62,16 @@ export default function PostsPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
+  const [editorStatus, setEditorStatus] = useState<string | null>(null);
+  const [busy, setBusy] = useState<RowBusy | null>(null);
+  const [notice, setNotice] = useState<PageNotice | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+
+  const filtersActive = deferredSearch.length > 0 || statusFilter !== "";
+
+  useEffect(() => {
+    if (data && data.items.length === 0 && page > 1) setPage((value) => value - 1);
+  }, [data, page]);
 
   function openCreate() {
     setEditing(null);
@@ -56,6 +79,7 @@ export default function PostsPage() {
     setContent("");
     setPostStatus("DRAFT");
     setEditorError(null);
+    setEditorStatus(null);
     setEditorOpen(true);
   }
 
@@ -65,6 +89,7 @@ export default function PostsPage() {
     setContent(post.content);
     setPostStatus(post.status);
     setEditorError(null);
+    setEditorStatus(null);
     setEditorOpen(true);
   }
 
@@ -77,6 +102,7 @@ export default function PostsPage() {
     event.preventDefault();
     setSaving(true);
     setEditorError(null);
+    setEditorStatus(null);
     try {
       if (editing) {
         const updated = await api<Post>(`/posts/${editing.id}`, {
@@ -84,6 +110,7 @@ export default function PostsPage() {
           json: { title, content, status: postStatus },
         });
         setEditing(updated);
+        setEditorStatus("Post saved.");
       } else {
         const created = await api<Post>("/posts", {
           method: "POST",
@@ -91,6 +118,7 @@ export default function PostsPage() {
         });
         setEditing(created);
         setPostStatus(created.status);
+        setEditorStatus("Draft created. You can attach images now.");
       }
       await reload();
     } catch (err) {
@@ -104,12 +132,14 @@ export default function PostsPage() {
     if (!file || !editing) return;
     setUploading(true);
     setEditorError(null);
+    setEditorStatus(null);
     const body = new FormData();
     body.append("file", file);
     try {
       await api(`/posts/${editing.id}/media`, { method: "POST", body });
       await refreshEditing(editing.id);
       await reload();
+      setEditorStatus("Image uploaded.");
     } catch (err) {
       setEditorError(errorMessage(err));
     } finally {
@@ -121,31 +151,45 @@ export default function PostsPage() {
   async function deleteMedia(mediaId: string) {
     if (!editing) return;
     if (!window.confirm("Remove this image from the post?")) return;
+    setEditorError(null);
+    setEditorStatus(null);
     try {
       await api(`/posts/${editing.id}/media/${mediaId}`, { method: "DELETE" });
       await refreshEditing(editing.id);
       await reload();
+      setEditorStatus("Image removed.");
     } catch (err) {
       setEditorError(errorMessage(err));
     }
   }
 
   async function duplicate(post: Post) {
+    setBusy({ id: post.id, action: "duplicate" });
+    setNotice(null);
     try {
       await api(`/posts/${post.id}/duplicate`, { method: "POST" });
+      setNotice({ tone: "success", message: "Post duplicated." });
       await reload();
     } catch (err) {
-      alert(errorMessage(err));
+      setNotice({ tone: "error", message: errorMessage(err) });
+    } finally {
+      setBusy(null);
     }
   }
 
   async function remove(post: Post) {
-    if (!window.confirm(`Delete "${post.title}"? Posts used by campaigns cannot be deleted.`)) return;
+    if (!window.confirm(`Delete "${post.title}"? Posts used by campaigns cannot be deleted.`))
+      return;
+    setBusy({ id: post.id, action: "delete" });
+    setNotice(null);
     try {
       await api(`/posts/${post.id}`, { method: "DELETE" });
+      setNotice({ tone: "success", message: "Post deleted." });
       await reload();
     } catch (err) {
-      alert(errorMessage(err));
+      setNotice({ tone: "error", message: errorMessage(err) });
+    } finally {
+      setBusy(null);
     }
   }
 
@@ -160,6 +204,7 @@ export default function PostsPage() {
       <div className="toolbar">
         <Input
           placeholder="Search title or content…"
+          aria-label="Search posts"
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -168,6 +213,7 @@ export default function PostsPage() {
           style={{ minWidth: 260 }}
         />
         <Select
+          aria-label="Filter posts by status"
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | PostStatus);
@@ -182,16 +228,40 @@ export default function PostsPage() {
       </div>
 
       {error ? <ErrorBox message={error} /> : null}
+      {notice ? (
+        <Notice tone={notice.tone} onClose={() => setNotice(null)}>
+          {notice.message}
+        </Notice>
+      ) : null}
 
-      <Card>
+      <Card busy={loading && Boolean(data)}>
         {loading && !data ? (
-          <Spinner />
+          <Spinner label="Loading posts…" />
         ) : !data || data.items.length === 0 ? (
-          <EmptyState
-            title="No posts yet"
-            hint="Write your first publication."
-            action={<Button onClick={openCreate}>Create a post</Button>}
-          />
+          filtersActive ? (
+            <EmptyState
+              title="No posts match your filters"
+              hint="Try a different search term or status."
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearch("");
+                    setStatusFilter("");
+                    setPage(1);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No posts yet"
+              hint="Write your first publication."
+              action={<Button onClick={openCreate}>Create a post</Button>}
+            />
+          )
         ) : (
           <>
             <div className="table-wrap">
@@ -207,63 +277,66 @@ export default function PostsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((post) => (
-                    <tr key={post.id}>
-                      <td>
-                        <strong>{post.title}</strong>
-                        <div className="muted" style={{ fontSize: "0.78rem", maxWidth: 340 }}>
-                          {post.content.slice(0, 90)}
-                          {post.content.length > 90 ? "…" : ""}
-                        </div>
-                      </td>
-                      <td>{post.content_type.replaceAll("_", " ")}</td>
-                      <td>{post.media.length}</td>
-                      <td>
-                        <StatusBadge status={post.status} />
-                      </td>
-                      <td className="muted">{formatDateTime(post.updated_at)}</td>
-                      <td>
-                        <div className="row gap" style={{ justifyContent: "flex-end" }}>
-                          <Button variant="ghost" small onClick={() => openEdit(post)}>
-                            Edit
-                          </Button>
-                          <Button variant="secondary" small onClick={() => duplicate(post)}>
-                            Duplicate
-                          </Button>
-                          <Button variant="danger" small onClick={() => remove(post)}>
-                            Delete
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                  {data.items.map((post) => {
+                    const rowBusy = busy?.id === post.id;
+                    return (
+                      <tr key={post.id}>
+                        <td>
+                          <strong>{post.title}</strong>
+                          <div className="muted" style={{ fontSize: "0.78rem", maxWidth: 340 }}>
+                            {post.content.slice(0, 90)}
+                            {post.content.length > 90 ? "…" : ""}
+                          </div>
+                        </td>
+                        <td>{post.content_type.replaceAll("_", " ")}</td>
+                        <td>{post.media.length}</td>
+                        <td>
+                          <StatusBadge status={post.status} />
+                        </td>
+                        <td className="muted">{formatDateTime(post.updated_at)}</td>
+                        <td>
+                          <div className="row gap" style={{ justifyContent: "flex-end" }}>
+                            <Button
+                              variant="ghost"
+                              small
+                              disabled={rowBusy}
+                              onClick={() => openEdit(post)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              small
+                              loading={rowBusy && busy?.action === "duplicate"}
+                              disabled={rowBusy && busy?.action !== "duplicate"}
+                              onClick={() => duplicate(post)}
+                            >
+                              Duplicate
+                            </Button>
+                            <Button
+                              variant="danger"
+                              small
+                              loading={rowBusy && busy?.action === "delete"}
+                              disabled={rowBusy && busy?.action !== "delete"}
+                              onClick={() => remove(post)}
+                            >
+                              Delete
+                            </Button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-            <div className="pagination">
-              <span className="muted">{data.total} posts</span>
-              <div className="row gap">
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={page <= 1}
-                  onClick={() => setPage((value) => value - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="muted">
-                  {data.page} / {Math.max(data.pages, 1)}
-                </span>
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={page >= data.pages}
-                  onClick={() => setPage((value) => value + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+            <Pagination
+              page={data.page}
+              pages={data.pages}
+              total={data.total}
+              label={data.total === 1 ? "post" : "posts"}
+              onPage={setPage}
+            />
           </>
         )}
       </Card>
@@ -285,7 +358,7 @@ export default function PostsPage() {
         }
       >
         <form id="post-form" className="form-grid" onSubmit={onSubmit}>
-          <div className="form-grid-2">
+          <div className={editing ? "form-grid-2" : undefined}>
             <Field label="Title">
               <Input
                 required
@@ -293,19 +366,26 @@ export default function PostsPage() {
                 onChange={(event) => setTitle(event.target.value)}
               />
             </Field>
-            <Field label="Status">
-              <Select
-                value={postStatus}
-                onChange={(event) => setPostStatus(event.target.value as PostStatus)}
-              >
-                <option value="DRAFT">Draft</option>
-                <option value="READY">Ready</option>
-                <option value="ARCHIVED">Archived</option>
-              </Select>
-            </Field>
+            {editing ? (
+              <Field label="Status">
+                <Select
+                  value={postStatus}
+                  onChange={(event) => setPostStatus(event.target.value as PostStatus)}
+                >
+                  <option value="DRAFT">Draft</option>
+                  <option value="READY">Ready</option>
+                  <option value="ARCHIVED">Archived</option>
+                </Select>
+              </Field>
+            ) : null}
           </div>
 
-          <Field label="Content" hint={`${content.length} / ${MAX_CONTENT} characters`}>
+          <Field
+            label="Content"
+            hint={`${content.length} / ${MAX_CONTENT} characters${
+              content.length > MAX_CONTENT * 0.9 ? " · close to the limit" : ""
+            }`}
+          >
             <Textarea
               value={content}
               maxLength={MAX_CONTENT}
@@ -317,33 +397,41 @@ export default function PostsPage() {
           {editing ? (
             <Field label="Images" hint="PNG, JPEG, GIF or WEBP up to the configured size.">
               <div className="stack">
-                <div className="media-grid">
-                  {editing.media.map((asset) => (
-                    <div key={asset.id} className="stack" style={{ gap: 4 }}>
-                      <AuthedImage
-                        path={`/posts/${editing.id}/media/${asset.id}/file`}
-                        alt={asset.file_name}
-                      />
-                      <span className="muted" style={{ fontSize: "0.72rem" }}>
-                        {formatBytes(asset.file_size)}
-                      </span>
-                      <Button
-                        variant="danger"
-                        small
-                        onClick={() => deleteMedia(asset.id)}
-                        type="button"
-                      >
-                        Remove
-                      </Button>
-                    </div>
-                  ))}
-                </div>
+                {editing.media.length === 0 ? (
+                  <span className="muted" style={{ fontSize: "0.82rem" }}>
+                    No images attached yet.
+                  </span>
+                ) : (
+                  <div className="media-grid">
+                    {editing.media.map((asset) => (
+                      <div key={asset.id} className="stack" style={{ gap: 4 }}>
+                        <AuthedImage
+                          path={`/posts/${editing.id}/media/${asset.id}/file`}
+                          alt={asset.file_name}
+                        />
+                        <span className="muted" style={{ fontSize: "0.72rem" }}>
+                          {formatBytes(asset.file_size)}
+                        </span>
+                        <Button
+                          variant="danger"
+                          small
+                          onClick={() => deleteMedia(asset.id)}
+                          type="button"
+                        >
+                          Remove
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                )}
                 <input
                   ref={fileInput}
+                  className="file-input"
                   type="file"
                   accept="image/png,image/jpeg,image/gif,image/webp"
                   onChange={(event) => uploadMedia(event.target.files?.[0])}
                   disabled={uploading}
+                  aria-label="Upload images"
                 />
                 {uploading ? <span className="muted">Uploading…</span> : null}
               </div>
@@ -361,6 +449,11 @@ export default function PostsPage() {
             <div className="pre-block">{content || "Nothing to preview yet."}</div>
           </div>
 
+          {editorStatus ? (
+            <Notice tone="success" onClose={() => setEditorStatus(null)}>
+              {editorStatus}
+            </Notice>
+          ) : null}
           {editorError ? <ErrorBox message={editorError} /> : null}
         </form>
       </Modal>

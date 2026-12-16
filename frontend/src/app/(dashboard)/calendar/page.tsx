@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { StatusBadge } from "@/components/status-badge";
 import { Button, Card, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatDateTime } from "@/lib/format";
+import { formatDateTime, humanize } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { CalendarResponse } from "@/lib/types";
 
@@ -52,7 +52,9 @@ export default function CalendarPage() {
 
   const byDay = useMemo(() => {
     const map = new Map<string, CalendarResponse["entries"]>();
-    for (const entry of data?.entries ?? []) {
+    for (const entry of [...(data?.entries ?? [])].sort(
+      (a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()
+    )) {
       const key = dayKey(new Date(entry.scheduled_at));
       map.set(key, [...(map.get(key) ?? []), entry]);
     }
@@ -72,6 +74,7 @@ export default function CalendarPage() {
           <div className="row gap">
             <Button
               variant="secondary"
+              aria-label="Previous month"
               onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
             >
               ←
@@ -79,11 +82,16 @@ export default function CalendarPage() {
             <Button
               variant="secondary"
               onClick={() => setCursor(new Date(today.getFullYear(), today.getMonth(), 1))}
+              disabled={
+                cursor.getFullYear() === today.getFullYear() &&
+                cursor.getMonth() === today.getMonth()
+              }
             >
               Today
             </Button>
             <Button
               variant="secondary"
+              aria-label="Next month"
               onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
             >
               →
@@ -94,49 +102,56 @@ export default function CalendarPage() {
 
       {error ? <ErrorBox message={error} /> : null}
 
-      <Card
-        title={monthLabel}
-        actions={loading ? <span className="muted">Loading…</span> : null}
-      >
+      <Card title={monthLabel} busy={loading && Boolean(data)}>
         {loading && !data ? (
-          <Spinner />
+          <Spinner label="Loading calendar…" />
         ) : (
-          <div className="calendar-grid">
-            {WEEKDAYS.map((day) => (
-              <div key={day} className="calendar-head">
-                {day}
-              </div>
-            ))}
-            {grid.map((day) => {
-              const entries = byDay.get(dayKey(day)) ?? [];
-              const outside = day.getMonth() !== cursor.getMonth();
-              const isToday = dayKey(day) === dayKey(today);
-              return (
-                <div
-                  key={day.toISOString()}
-                  className={`calendar-day${outside ? " outside" : ""}${
-                    isToday ? " today" : ""
-                  }`}
-                >
-                  <span className="calendar-date">{day.getDate()}</span>
-                  {entries.map((entry) => (
-                    <span
-                      key={entry.id}
-                      className="calendar-chip"
-                      title={`${entry.name} · ${formatDateTime(entry.scheduled_at)} · ${
-                        entry.status
-                      }`}
-                    >
-                      {new Date(entry.scheduled_at).toLocaleTimeString(undefined, {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}{" "}
-                      {entry.name}
-                    </span>
-                  ))}
+          <div className="calendar-scroll">
+            <div className="calendar-grid">
+              {WEEKDAYS.map((day) => (
+                <div key={day} className="calendar-head">
+                  {day}
                 </div>
-              );
-            })}
+              ))}
+              {grid.map((day) => {
+                const entries = byDay.get(dayKey(day)) ?? [];
+                const outside = day.getMonth() !== cursor.getMonth();
+                const isToday = dayKey(day) === dayKey(today);
+                return (
+                  <div
+                    key={day.toISOString()}
+                    className={`calendar-day${outside ? " outside" : ""}${
+                      isToday ? " today" : ""
+                    }`}
+                    aria-current={isToday ? "date" : undefined}
+                  >
+                    <span className="calendar-date">{day.getDate()}</span>
+                    {entries.map((entry) => (
+                      <span
+                        key={entry.id}
+                        className="calendar-chip"
+                        title={`${entry.name} · ${formatDateTime(
+                          entry.scheduled_at
+                        )} · ${humanize(entry.status)}`}
+                      >
+                        <time dateTime={entry.scheduled_at}>
+                          {new Date(entry.scheduled_at).toLocaleTimeString(undefined, {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </time>{" "}
+                        {entry.name}
+                      </span>
+                    ))}
+                  </div>
+                );
+              })}
+            </div>
+            {data && data.entries.length === 0 ? (
+              <p className="muted" style={{ marginTop: 12, fontSize: "0.86rem" }}>
+                No campaigns scheduled this month.
+              </p>
+            ) : null}
           </div>
         )}
       </Card>

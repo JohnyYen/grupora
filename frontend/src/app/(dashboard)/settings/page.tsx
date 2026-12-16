@@ -6,17 +6,31 @@ import { StatusBadge } from "@/components/status-badge";
 import {
   Button,
   Card,
+  EmptyState,
   ErrorBox,
   Field,
   Input,
+  Notice,
   PageHeader,
   Select,
   Spinner,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { errorMessage, formatBytes, formatDateTime } from "@/lib/format";
+import { errorMessage, formatBytes, formatDateTime, humanize } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type { Account, ConnectionType, Settings } from "@/lib/types";
+
+type AccountAction = "check" | "disconnect" | "delete";
+
+interface AccountBusy {
+  id: string;
+  action: AccountAction;
+}
+
+interface AccountNotice {
+  tone: "success" | "error";
+  message: string;
+}
 
 function AccountsCard() {
   const { data, error, loading, reload } = useApi(() => api<Account[]>("/accounts"), []);
@@ -24,14 +38,16 @@ function AccountsCard() {
   const [type, setType] = useState<ConnectionType>("SESSION");
   const [token, setToken] = useState("");
   const [externalId, setExternalId] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [checkMessage, setCheckMessage] = useState<string | null>(null);
+  const [busy, setBusy] = useState<AccountBusy | null>(null);
+  const [notice, setNotice] = useState<AccountNotice | null>(null);
 
   async function onCreate(event: FormEvent) {
     event.preventDefault();
-    setBusy(true);
+    setCreating(true);
     setFormError(null);
+    setNotice(null);
     try {
       await api("/accounts", {
         method: "POST",
@@ -45,68 +61,84 @@ function AccountsCard() {
       setName("");
       setToken("");
       setExternalId("");
+      setNotice({ tone: "success", message: "Account added." });
       await reload();
     } catch (err) {
       setFormError(errorMessage(err));
     } finally {
-      setBusy(false);
+      setCreating(false);
     }
   }
 
   async function check(account: Account) {
-    setBusy(true);
-    setCheckMessage(null);
+    setBusy({ id: account.id, action: "check" });
+    setNotice(null);
     try {
       const result = await api<{ status: string; message: string }>(
         `/accounts/${account.id}/check`,
         { method: "POST" }
       );
-      setCheckMessage(`${result.status}: ${result.message}`);
+      setNotice({
+        tone: result.status === "CONNECTED" ? "success" : "error",
+        message: `${humanize(result.status)}: ${result.message}`,
+      });
       await reload();
     } catch (err) {
-      setCheckMessage(errorMessage(err));
+      setNotice({ tone: "error", message: errorMessage(err) });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function disconnect(account: Account) {
     if (!window.confirm(`Disconnect "${account.account_name}"? The stored token is removed.`))
       return;
-    setBusy(true);
+    setBusy({ id: account.id, action: "disconnect" });
+    setNotice(null);
     try {
       await api(`/accounts/${account.id}/disconnect`, { method: "POST" });
+      setNotice({ tone: "success", message: "Account disconnected." });
       await reload();
     } catch (err) {
-      setCheckMessage(errorMessage(err));
+      setNotice({ tone: "error", message: errorMessage(err) });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   async function remove(account: Account) {
     if (!window.confirm(`Delete "${account.account_name}"?`)) return;
-    setBusy(true);
+    setBusy({ id: account.id, action: "delete" });
+    setNotice(null);
     try {
       await api(`/accounts/${account.id}`, { method: "DELETE" });
+      setNotice({ tone: "success", message: "Account deleted." });
       await reload();
     } catch (err) {
-      setCheckMessage(errorMessage(err));
+      setNotice({ tone: "error", message: errorMessage(err) });
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
 
   return (
-    <Card title="Facebook accounts">
+    <Card title="Facebook accounts" busy={loading && Boolean(data)}>
       <p className="muted" style={{ marginBottom: 14, fontSize: "0.86rem" }}>
         Tokens are encrypted at rest and never returned by the API. Passwords are never stored.
       </p>
       {error ? <ErrorBox message={error} /> : null}
+      {notice ? (
+        <Notice tone={notice.tone} onClose={() => setNotice(null)}>
+          {notice.message}
+        </Notice>
+      ) : null}
       {loading && !data ? (
-        <Spinner />
+        <Spinner label="Loading accounts…" />
       ) : !data || data.length === 0 ? (
-        <p className="muted">No accounts configured.</p>
+        <EmptyState
+          title="No accounts yet"
+          hint="Connect a Facebook account to publish through the official API or manual assist."
+        />
       ) : (
         <div className="table-wrap">
           <table className="table">
@@ -121,36 +153,55 @@ function AccountsCard() {
               </tr>
             </thead>
             <tbody>
-              {data.map((account) => (
-                <tr key={account.id}>
-                  <td>{account.account_name}</td>
-                  <td>{account.connection_type}</td>
-                  <td>
-                    <StatusBadge status={account.connection_status} />
-                  </td>
-                  <td className="mono">{account.external_account_id ?? "—"}</td>
-                  <td className="muted">{formatDateTime(account.last_checked_at)}</td>
-                  <td>
-                    <div className="row gap" style={{ justifyContent: "flex-end" }}>
-                      <Button variant="secondary" small disabled={busy} onClick={() => check(account)}>
-                        Check
-                      </Button>
-                      <Button variant="ghost" small disabled={busy} onClick={() => disconnect(account)}>
-                        Disconnect
-                      </Button>
-                      <Button variant="danger" small disabled={busy} onClick={() => remove(account)}>
-                        Delete
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              {data.map((account) => {
+                const rowBusy = busy?.id === account.id;
+                return (
+                  <tr key={account.id}>
+                    <td>{account.account_name}</td>
+                    <td>{account.connection_type}</td>
+                    <td>
+                      <StatusBadge status={account.connection_status} />
+                    </td>
+                    <td className="mono">{account.external_account_id ?? "—"}</td>
+                    <td className="muted">{formatDateTime(account.last_checked_at)}</td>
+                    <td>
+                      <div className="row gap" style={{ justifyContent: "flex-end" }}>
+                        <Button
+                          variant="secondary"
+                          small
+                          loading={rowBusy && busy?.action === "check"}
+                          disabled={rowBusy && busy?.action !== "check"}
+                          onClick={() => check(account)}
+                        >
+                          Check
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          small
+                          loading={rowBusy && busy?.action === "disconnect"}
+                          disabled={rowBusy && busy?.action !== "disconnect"}
+                          onClick={() => disconnect(account)}
+                        >
+                          Disconnect
+                        </Button>
+                        <Button
+                          variant="danger"
+                          small
+                          loading={rowBusy && busy?.action === "delete"}
+                          disabled={rowBusy && busy?.action !== "delete"}
+                          onClick={() => remove(account)}
+                        >
+                          Delete
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
       )}
-
-      {checkMessage ? <div className="notice" style={{ marginTop: 12 }}>{checkMessage}</div> : null}
 
       <form className="form-grid" onSubmit={onCreate} style={{ marginTop: 18 }}>
         <div className="form-grid-2">
@@ -179,7 +230,7 @@ function AccountsCard() {
         </div>
         {formError ? <ErrorBox message={formError} /> : null}
         <div>
-          <Button type="submit" loading={busy}>
+          <Button type="submit" loading={creating}>
             Add account
           </Button>
         </div>
@@ -199,6 +250,12 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 4000);
+    return () => clearTimeout(timer);
+  }, [saved]);
 
   useEffect(() => {
     if (!data) return;
@@ -285,36 +342,44 @@ export default function SettingsPage() {
 
             <div className="form-grid-2">
               <Field label="Notifications">
-                <div className="checkbox-list">
-                  {Object.entries(notifications).map(([key, value]) => (
-                    <label key={key} className="checkbox-row">
-                      <input
-                        type="checkbox"
-                        checked={value}
-                        onChange={(event) =>
-                          setNotifications({ ...notifications, [key]: event.target.checked })
-                        }
-                      />
-                      {key.replaceAll("_", " ")}
-                    </label>
-                  ))}
-                </div>
+                {Object.keys(notifications).length === 0 ? (
+                  <span className="muted">No notification options available.</span>
+                ) : (
+                  <div className="checkbox-list">
+                    {Object.entries(notifications).map(([key, value]) => (
+                      <label key={key} className="checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={value}
+                          onChange={(event) =>
+                            setNotifications({ ...notifications, [key]: event.target.checked })
+                          }
+                        />
+                        {key.replaceAll("_", " ")}
+                      </label>
+                    ))}
+                  </div>
+                )}
               </Field>
               <Field label="Adapters">
-                <div className="checkbox-list">
-                  {Object.entries(adapterParams).map(([key, value]) => (
-                    <label key={key} className="checkbox-row">
-                      <input
-                        type="checkbox"
-                        checked={value}
-                        onChange={(event) =>
-                          setAdapterParams({ ...adapterParams, [key]: event.target.checked })
-                        }
-                      />
-                      {key.replaceAll("_", " ")}
-                    </label>
-                  ))}
-                </div>
+                {Object.keys(adapterParams).length === 0 ? (
+                  <span className="muted">No adapter options available.</span>
+                ) : (
+                  <div className="checkbox-list">
+                    {Object.entries(adapterParams).map(([key, value]) => (
+                      <label key={key} className="checkbox-row">
+                        <input
+                          type="checkbox"
+                          checked={value}
+                          onChange={(event) =>
+                            setAdapterParams({ ...adapterParams, [key]: event.target.checked })
+                          }
+                        />
+                        {key.replaceAll("_", " ")}
+                      </label>
+                    ))}
+                  </div>
+                )}
               </Field>
             </div>
 
@@ -335,7 +400,11 @@ export default function SettingsPage() {
             </div>
 
             {saveError ? <ErrorBox message={saveError} /> : null}
-            {saved ? <div className="notice">Settings saved.</div> : null}
+            {saved ? (
+              <Notice tone="success" onClose={() => setSaved(false)}>
+                Settings saved.
+              </Notice>
+            ) : null}
 
             <div>
               <Button type="submit" loading={saving}>

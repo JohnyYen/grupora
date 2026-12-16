@@ -9,7 +9,9 @@ import {
   EmptyState,
   ErrorBox,
   Input,
+  Notice,
   PageHeader,
+  Pagination,
   Select,
   Spinner,
 } from "@/components/ui";
@@ -63,7 +65,9 @@ export default function HistoryPage() {
       const anchor = document.createElement("a");
       anchor.href = url;
       anchor.download = `grupora-history.${format}`;
+      document.body.appendChild(anchor);
       anchor.click();
+      anchor.remove();
       URL.revokeObjectURL(url);
     } catch (err) {
       setExportError(errorMessage(err));
@@ -89,11 +93,16 @@ export default function HistoryPage() {
         }
       />
 
-      {exportError ? <ErrorBox message={exportError} /> : null}
+      {exportError ? (
+        <Notice tone="error" onClose={() => setExportError(null)}>
+          {exportError}
+        </Notice>
+      ) : null}
 
-      <Card title="Campaign history">
+      <Card title="Campaign history" busy={campaigns.loading && Boolean(campaigns.data)}>
         <div className="toolbar">
           <Select
+            aria-label="Filter campaigns by status"
             value={statusFilter}
             onChange={(event) => {
               setStatusFilter(event.target.value as "" | CampaignStatus);
@@ -104,14 +113,16 @@ export default function HistoryPage() {
             {["SCHEDULED", "RUNNING", "COMPLETED", "PARTIAL", "FAILED", "CANCELLED"].map(
               (status) => (
                 <option key={status} value={status}>
-                  {status}
+                  {humanize(status)}
                 </option>
               )
             )}
           </Select>
           <Input
             type="date"
+            aria-label="From date"
             value={from}
+            max={to || undefined}
             onChange={(event) => {
               setFrom(event.target.value);
               setCampaignPage(1);
@@ -120,7 +131,9 @@ export default function HistoryPage() {
           />
           <Input
             type="date"
+            aria-label="To date"
             value={to}
+            min={from || undefined}
             onChange={(event) => {
               setTo(event.target.value);
               setCampaignPage(1);
@@ -133,7 +146,10 @@ export default function HistoryPage() {
         {campaigns.loading && !campaigns.data ? (
           <Spinner />
         ) : !campaigns.data || campaigns.data.items.length === 0 ? (
-          <EmptyState title="No campaigns in this range" />
+          <EmptyState
+            title="No campaigns in this range"
+            hint="Adjust the status or date filters to see more."
+          />
         ) : (
           <>
             <div className="table-wrap">
@@ -166,35 +182,18 @@ export default function HistoryPage() {
                 </tbody>
               </table>
             </div>
-            <div className="pagination">
-              <span className="muted">{campaigns.data.total} campaigns</span>
-              <div className="row gap">
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={campaignPage <= 1}
-                  onClick={() => setCampaignPage((value) => value - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="muted">
-                  {campaignPage} / {Math.max(campaigns.data.pages, 1)}
-                </span>
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={campaignPage >= campaigns.data.pages}
-                  onClick={() => setCampaignPage((value) => value + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+            <Pagination
+              page={campaigns.data.page}
+              pages={campaigns.data.pages}
+              total={campaigns.data.total}
+              label={campaigns.data.total === 1 ? "campaign" : "campaigns"}
+              onPage={setCampaignPage}
+            />
           </>
         )}
       </Card>
 
-      <Card title="Activity log">
+      <Card title="Activity log" busy={activity.loading && Boolean(activity.data)}>
         {activity.error ? <ErrorBox message={activity.error} /> : null}
         {activity.loading && !activity.data ? (
           <Spinner />
@@ -222,30 +221,13 @@ export default function HistoryPage() {
                 </div>
               </div>
             ))}
-            <div className="pagination">
-              <span className="muted">{activity.data.total} events</span>
-              <div className="row gap">
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={activityPage <= 1}
-                  onClick={() => setActivityPage((value) => value - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="muted">
-                  {activityPage} / {Math.max(activity.data.pages, 1)}
-                </span>
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={activityPage >= activity.data.pages}
-                  onClick={() => setActivityPage((value) => value + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+            <Pagination
+              page={activity.data.page}
+              pages={activity.data.pages}
+              total={activity.data.total}
+              label={activity.data.total === 1 ? "event" : "events"}
+              onPage={setActivityPage}
+            />
           </>
         )}
       </Card>

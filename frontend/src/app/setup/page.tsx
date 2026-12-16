@@ -18,6 +18,7 @@ export default function SetupPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  const mismatch = confirm.length > 0 && password !== confirm;
 
   useEffect(() => {
     api<{ setup_required: boolean }>("/auth/status")
@@ -81,12 +82,13 @@ export default function SetupPage() {
             onChange={(event) => setPassword(event.target.value)}
           />
         </Field>
-        <Field label="Confirm password">
+        <Field label="Confirm password" hint={mismatch ? "Passwords do not match." : undefined}>
           <Input
             type="password"
             required
             minLength={8}
             autoComplete="new-password"
+            aria-invalid={mismatch || undefined}
             value={confirm}
             onChange={(event) => setConfirm(event.target.value)}
           />
@@ -94,7 +96,7 @@ export default function SetupPage() {
 
         {error ? <ErrorBox message={error} /> : null}
 
-        <Button type="submit" loading={busy} disabled={allowed === false}>
+        <Button type="submit" loading={busy} disabled={allowed === false || mismatch}>
           Create account
         </Button>
       </form>

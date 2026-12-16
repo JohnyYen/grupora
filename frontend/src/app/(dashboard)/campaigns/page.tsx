@@ -11,12 +11,14 @@ import {
   Field,
   Input,
   Modal,
+  Notice,
   PageHeader,
+  Pagination,
   Select,
   Spinner,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { errorMessage, formatDateTime, toDateTimeLocal } from "@/lib/format";
+import { errorMessage, formatDateTime, humanize, toDateTimeLocal } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type {
   CampaignDetail,
@@ -30,9 +32,10 @@ import type {
 function ProgressBar({ campaign }: { campaign: CampaignDetail }) {
   const { progress } = campaign;
   const total = Math.max(progress.total, 1);
+  const attention = progress.unknown + progress.requires_action;
   return (
     <div className="stack" style={{ gap: 6 }}>
-      <div className="progress-bar">
+      <div className="progress-bar" aria-hidden>
         <div
           className="progress-segment progress-published"
           style={{ width: `${(progress.published / total) * 100}%` }}
@@ -43,23 +46,33 @@ function ProgressBar({ campaign }: { campaign: CampaignDetail }) {
         />
         <div
           className="progress-segment progress-unknown"
-          style={{
-            width: `${((progress.unknown + progress.requires_action) / total) * 100}%`,
-          }}
+          style={{ width: `${(attention / total) * 100}%` }}
         />
         <div
           className="progress-segment progress-pending"
           style={{ width: `${((progress.pending + progress.processing) / total) * 100}%` }}
         />
+        <div
+          className="progress-segment progress-cancelled"
+          style={{ width: `${(progress.cancelled / total) * 100}%` }}
+        />
       </div>
       <span className="muted" style={{ fontSize: "0.8rem" }}>
-        {progress.published} published · {progress.failed} failed ·{" "}
-        {progress.unknown + progress.requires_action} need attention ·{" "}
+        {progress.published} published · {progress.failed} failed · {attention} need attention ·{" "}
         {progress.pending + progress.processing} pending
+        {progress.cancelled > 0 ? ` · ${progress.cancelled} cancelled` : ""} · of{" "}
+        {progress.total}
       </span>
     </div>
   );
 }
+
+interface PageNotice {
+  tone: "success" | "error";
+  message: string;
+}
+
+type DetailAction = "cancel" | "reschedule";
 
 export default function CampaignsPage() {
   const [statusFilter, setStatusFilter] = useState<"" | CampaignStatus>("");
@@ -85,6 +98,7 @@ export default function CampaignsPage() {
   );
   const [saving, setSaving] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<PageNotice | null>(null);
 
   const posts = useApi(
     () => (builderOpen ? api<PostPage>("/posts?page_size=100") : Promise.resolve(null)),
@@ -103,14 +117,22 @@ export default function CampaignsPage() {
   );
 
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
-  const [detailBusy, setDetailBusy] = useState(false);
+  const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
+  const [detailAction, setDetailAction] = useState<DetailAction | null>(null);
   const [detailError, setDetailError] = useState<string | null>(null);
+  const [detailNotice, setDetailNotice] = useState<string | null>(null);
   const [rescheduleAt, setRescheduleAt] = useState("");
 
   function openBuilder() {
     const tz = settings.data?.timezone;
     if (tz) setTimezone(tz);
+    setBuilderError(null);
     setBuilderOpen(true);
+  }
+
+  function closeBuilder() {
+    setBuilderOpen(false);
+    setBuilderError(null);
   }
 
   async function onCreate(event: FormEvent) {
@@ -134,6 +156,7 @@ export default function CampaignsPage() {
       setName("");
       setPostId("");
       setSelectedGroups({});
+      setNotice({ tone: "success", message: "Campaign scheduled." });
       await reload();
     } catch (err) {
       setBuilderError(errorMessage(err));
@@ -144,53 +167,64 @@ export default function CampaignsPage() {
 
   async function openDetail(campaignId: string) {
     setDetailError(null);
-    setDetailBusy(true);
+    setDetailNotice(null);
+    setDetailLoadingId(campaignId);
     try {
       const fresh = await api<CampaignDetail>(`/campaigns/${campaignId}`);
       setDetail(fresh);
       setRescheduleAt(toDateTimeLocal(new Date(fresh.scheduled_at)));
     } catch (err) {
-      alert(errorMessage(err));
+      setNotice({ tone: "error", message: errorMessage(err) });
     } finally {
-      setDetailBusy(false);
+      setDetailLoadingId(null);
     }
   }
 
   async function cancelCampaign() {
     if (!detail) return;
     if (!window.confirm("Cancel all pending targets of this campaign?")) return;
-    setDetailBusy(true);
+    setDetailAction("cancel");
+    setDetailError(null);
+    setDetailNotice(null);
     try {
       const updated = await api<CampaignDetail>(`/campaigns/${detail.id}/cancel`, {
         method: "POST",
       });
       setDetail(updated);
+      setDetailNotice("Pending targets cancelled.");
       await reload();
     } catch (err) {
       setDetailError(errorMessage(err));
     } finally {
-      setDetailBusy(false);
+      setDetailAction(null);
     }
   }
 
   async function reschedule() {
-    if (!detail) return;
-    setDetailBusy(true);
+    if (!detail || !rescheduleAt) return;
+    setDetailAction("reschedule");
+    setDetailError(null);
+    setDetailNotice(null);
     try {
       const updated = await api<CampaignDetail>(`/campaigns/${detail.id}/reschedule`, {
         method: "POST",
         json: { scheduled_at: rescheduleAt, timezone: detail.timezone },
       });
       setDetail(updated);
+      setDetailNotice("Pending targets rescheduled.");
       await reload();
     } catch (err) {
       setDetailError(errorMessage(err));
     } finally {
-      setDetailBusy(false);
+      setDetailAction(null);
     }
   }
 
   const selectedCount = Object.values(selectedGroups).filter(Boolean).length;
+  const cancellable = detail ? detail.progress.pending > 0 : false;
+  const reschedulable = detail
+    ? detail.progress.total > 0 && detail.progress.pending === detail.progress.total
+    : false;
 
   return (
     <div className="stack">
@@ -202,6 +236,7 @@ export default function CampaignsPage() {
 
       <div className="toolbar">
         <Select
+          aria-label="Filter campaigns by status"
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | CampaignStatus);
@@ -212,7 +247,7 @@ export default function CampaignsPage() {
           {["SCHEDULED", "RUNNING", "COMPLETED", "PARTIAL", "FAILED", "CANCELLED"].map(
             (status) => (
               <option key={status} value={status}>
-                {status}
+                {humanize(status)}
               </option>
             )
           )}
@@ -220,16 +255,33 @@ export default function CampaignsPage() {
       </div>
 
       {error ? <ErrorBox message={error} /> : null}
+      {notice ? (
+        <Notice tone={notice.tone} onClose={() => setNotice(null)}>
+          {notice.message}
+        </Notice>
+      ) : null}
 
-      <Card>
+      <Card busy={loading && Boolean(data)}>
         {loading && !data ? (
-          <Spinner />
+          <Spinner label="Loading campaigns…" />
         ) : !data || data.items.length === 0 ? (
-          <EmptyState
-            title="No campaigns yet"
-            hint="Pick a post, choose destination groups and schedule it."
-            action={<Button onClick={openBuilder}>Create a campaign</Button>}
-          />
+          statusFilter ? (
+            <EmptyState
+              title="No campaigns with this status"
+              hint="Try a different filter."
+              action={
+                <Button variant="secondary" onClick={() => setStatusFilter("")}>
+                  Clear filter
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No campaigns yet"
+              hint="Pick a post, choose destination groups and schedule it."
+              action={<Button onClick={openBuilder}>Create a campaign</Button>}
+            />
+          )
         ) : (
           <>
             <div className="table-wrap">
@@ -265,6 +317,7 @@ export default function CampaignsPage() {
                           <Button
                             variant="secondary"
                             small
+                            loading={detailLoadingId === campaign.id}
                             onClick={() => openDetail(campaign.id)}
                           >
                             Details
@@ -276,30 +329,13 @@ export default function CampaignsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="pagination">
-              <span className="muted">{data.total} campaigns</span>
-              <div className="row gap">
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={page <= 1}
-                  onClick={() => setPage((value) => value - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="muted">
-                  {data.page} / {Math.max(data.pages, 1)}
-                </span>
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={page >= data.pages}
-                  onClick={() => setPage((value) => value + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+            <Pagination
+              page={data.page}
+              pages={data.pages}
+              total={data.total}
+              label={data.total === 1 ? "campaign" : "campaigns"}
+              onPage={setPage}
+            />
           </>
         )}
       </Card>
@@ -308,11 +344,11 @@ export default function CampaignsPage() {
       <Modal
         open={builderOpen}
         title="New campaign"
-        onClose={() => setBuilderOpen(false)}
+        onClose={closeBuilder}
         wide
         footer={
           <>
-            <Button variant="secondary" onClick={() => setBuilderOpen(false)}>
+            <Button variant="secondary" onClick={closeBuilder}>
               Cancel
             </Button>
             <Button
@@ -344,6 +380,8 @@ export default function CampaignsPage() {
                 </option>
               ))}
             </Select>
+            {posts.loading && !posts.data ? <Spinner label="Loading posts…" /> : null}
+            {posts.error ? <ErrorBox message={posts.error} /> : null}
           </Field>
 
           <div className="form-grid-2">
@@ -367,6 +405,8 @@ export default function CampaignsPage() {
           <Field label={`Destination groups (${selectedCount} selected)`}>
             {groups.loading && !groups.data ? (
               <Spinner label="Loading groups…" />
+            ) : groups.error ? (
+              <ErrorBox message={groups.error} />
             ) : (groups.data?.items.length ?? 0) === 0 ? (
               <EmptyState title="No active groups" hint="Register or activate groups first." />
             ) : (
@@ -410,7 +450,12 @@ export default function CampaignsPage() {
             <Button variant="secondary" onClick={() => setDetail(null)}>
               Close
             </Button>
-            <Button variant="danger" loading={detailBusy} onClick={cancelCampaign}>
+            <Button
+              variant="danger"
+              loading={detailAction === "cancel"}
+              disabled={!cancellable || (detailAction !== null && detailAction !== "cancel")}
+              onClick={cancelCampaign}
+            >
               Cancel pending targets
             </Button>
           </>
@@ -430,15 +475,35 @@ export default function CampaignsPage() {
             <div className="row gap wrap">
               <Input
                 type="datetime-local"
+                aria-label="New scheduled date and time"
                 value={rescheduleAt}
                 onChange={(event) => setRescheduleAt(event.target.value)}
                 style={{ maxWidth: 240 }}
               />
-              <Button variant="secondary" loading={detailBusy} onClick={reschedule}>
+              <Button
+                variant="secondary"
+                loading={detailAction === "reschedule"}
+                disabled={
+                  !rescheduleAt ||
+                  !reschedulable ||
+                  (detailAction !== null && detailAction !== "reschedule")
+                }
+                onClick={reschedule}
+              >
                 Reschedule pending
               </Button>
             </div>
+            {!reschedulable ? (
+              <span className="muted" style={{ fontSize: "0.8rem" }}>
+                Only campaigns whose targets are all still pending can be rescheduled.
+              </span>
+            ) : null}
 
+            {detailNotice ? (
+              <Notice tone="success" onClose={() => setDetailNotice(null)}>
+                {detailNotice}
+              </Notice>
+            ) : null}
             {detailError ? <ErrorBox message={detailError} /> : null}
 
             <div className="table-wrap">
@@ -455,19 +520,21 @@ export default function CampaignsPage() {
                   {detail.targets.map((target) => (
                     <tr key={target.id}>
                       <td>
-                        <a
-                          href={target.group_snapshot.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {target.group_snapshot.name ?? target.group_id}
-                        </a>
+                        {target.group_snapshot.url ? (
+                          <a href={target.group_snapshot.url} target="_blank" rel="noreferrer">
+                            {target.group_snapshot.name ?? target.group_id}
+                          </a>
+                        ) : (
+                          (target.group_snapshot.name ?? target.group_id)
+                        )}
                       </td>
                       <td>
                         <StatusBadge status={target.status} />
                       </td>
                       <td>{target.attempt_count}</td>
-                      <td className="cell-error">{target.last_error ?? "—"}</td>
+                      <td className="cell-error" title={target.last_error ?? undefined}>
+                        {target.last_error ?? "—"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>

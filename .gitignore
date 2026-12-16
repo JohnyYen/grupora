@@ -24,3 +24,6 @@ backups/
 
 # Agent tooling cache
 .atl/
+
+# TypeScript incremental build info
+*.tsbuildinfo

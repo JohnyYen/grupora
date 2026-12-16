@@ -12,13 +12,15 @@ import {
   Field,
   Input,
   Modal,
+  Notice,
   PageHeader,
+  Pagination,
   Select,
   Spinner,
   Textarea,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { errorMessage, formatDateTime } from "@/lib/format";
+import { errorMessage, formatDateTime, humanize } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
 import type {
   Execution,
@@ -62,7 +64,10 @@ export default function ExecutionsPage() {
   );
 
   const [busyId, setBusyId] = useState<string | null>(null);
-  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionNotice, setActionNotice] = useState<{
+    tone: "success" | "error";
+    message: string;
+  } | null>(null);
 
   const [packageData, setPackageData] = useState<ManualPackage | null>(null);
   const [packageTarget, setPackageTarget] = useState<TargetDetail | null>(null);
@@ -76,12 +81,16 @@ export default function ExecutionsPage() {
 
   async function act(target: TargetDetail, action: "retry" | "cancel") {
     setBusyId(target.id);
-    setActionError(null);
+    setActionNotice(null);
     try {
       await api(`/executions/targets/${target.id}/${action}`, { method: "POST" });
+      setActionNotice({
+        tone: "success",
+        message: action === "retry" ? "Target queued for retry." : "Target cancelled.",
+      });
       await reload();
     } catch (err) {
-      setActionError(errorMessage(err));
+      setActionNotice({ tone: "error", message: errorMessage(err) });
     } finally {
       setBusyId(null);
     }
@@ -110,6 +119,10 @@ export default function ExecutionsPage() {
       });
       setPackageTarget(null);
       setPackageData(null);
+      setActionNotice({
+        tone: "success",
+        message: outcome === "PUBLISHED" ? "Target marked published." : "Target marked failed.",
+      });
       await reload();
     } catch (err) {
       setPackageError(errorMessage(err));
@@ -160,20 +173,36 @@ export default function ExecutionsPage() {
           <option value="">All statuses</option>
           {STATUSES.map((status) => (
             <option key={status} value={status}>
-              {status.replaceAll("_", " ")}
+              {humanize(status)}
             </option>
           ))}
         </Select>
       </div>
 
       {error ? <ErrorBox message={error} /> : null}
-      {actionError ? <ErrorBox message={actionError} /> : null}
+      {actionNotice ? (
+        <Notice tone={actionNotice.tone} onClose={() => setActionNotice(null)}>
+          {actionNotice.message}
+        </Notice>
+      ) : null}
 
-      <Card>
+      <Card busy={loading && Boolean(data)}>
         {loading && !data ? (
-          <Spinner />
+          <Spinner label="Loading executions…" />
         ) : !data || data.items.length === 0 ? (
-          <EmptyState title="No targets" hint="Targets appear when you schedule campaigns." />
+          statusFilter ? (
+            <EmptyState
+              title="No targets with this status"
+              hint="Try a different filter."
+              action={
+                <Button variant="secondary" onClick={() => setStatusFilter("")}>
+                  Clear filter
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState title="No targets" hint="Targets appear when you schedule campaigns." />
+          )
         ) : (
           <>
             <div className="table-wrap">
@@ -193,13 +222,17 @@ export default function ExecutionsPage() {
                   {data.items.map((target) => (
                     <tr key={target.id}>
                       <td>
-                        <a
-                          href={target.group_snapshot.url}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
-                          {target.group_snapshot.name ?? target.group_id}
-                        </a>
+                        {target.group_snapshot.url ? (
+                          <a
+                            href={target.group_snapshot.url}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {target.group_snapshot.name ?? target.group_id}
+                          </a>
+                        ) : (
+                          (target.group_snapshot.name ?? target.group_id)
+                        )}
                       </td>
                       <td>{target.campaign_name}</td>
                       <td>{formatDateTime(target.scheduled_at)}</td>
@@ -207,7 +240,9 @@ export default function ExecutionsPage() {
                         <StatusBadge status={target.status} />
                       </td>
                       <td>{target.attempt_count}</td>
-                      <td className="cell-error">{target.last_error ?? "—"}</td>
+                      <td className="cell-error" title={target.last_error ?? undefined}>
+                        {target.last_error ?? "—"}
+                      </td>
                       <td>
                         <div
                           className="row gap wrap"
@@ -247,30 +282,13 @@ export default function ExecutionsPage() {
                 </tbody>
               </table>
             </div>
-            <div className="pagination">
-              <span className="muted">{data.total} targets</span>
-              <div className="row gap">
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={page <= 1}
-                  onClick={() => setPage((value) => value - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="muted">
-                  {data.page} / {Math.max(data.pages, 1)}
-                </span>
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={page >= data.pages}
-                  onClick={() => setPage((value) => value + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+            <Pagination
+              page={data.page}
+              pages={data.pages}
+              total={data.total}
+              label={data.total === 1 ? "target" : "targets"}
+              onPage={setPage}
+            />
           </>
         )}
       </Card>
@@ -293,12 +311,14 @@ export default function ExecutionsPage() {
                 <Button
                   variant="danger"
                   loading={busyId === packageTarget.id}
+                  disabled={!packageData}
                   onClick={() => resolve("FAILED")}
                 >
                   Mark failed
                 </Button>
                 <Button
                   loading={busyId === packageTarget.id}
+                  disabled={!packageData}
                   onClick={() => resolve("PUBLISHED")}
                 >
                   Mark published
@@ -310,7 +330,17 @@ export default function ExecutionsPage() {
       >
         {packageError ? <ErrorBox message={packageError} /> : null}
         {!packageData ? (
-          <Spinner label="Preparing package…" />
+          packageError ? (
+            <Button
+              variant="secondary"
+              small
+              onClick={() => packageTarget && openPackage(packageTarget)}
+            >
+              Retry
+            </Button>
+          ) : (
+            <Spinner label="Preparing package…" />
+          )
         ) : (
           <div className="stack">
             <div className="row spread wrap gap">
@@ -429,8 +459,18 @@ export default function ExecutionsPage() {
                 Attempt history
               </div>
               {attemptsError ? <ErrorBox message={attemptsError} /> : null}
-              {!attempts ? (
-                <Spinner />
+              {attempts === null ? (
+                attemptsError ? (
+                  <Button
+                    variant="secondary"
+                    small
+                    onClick={() => detailsTarget && openDetails(detailsTarget)}
+                  >
+                    Retry
+                  </Button>
+                ) : (
+                  <Spinner />
+                )
               ) : attempts.length === 0 ? (
                 <EmptyState title="No attempts recorded" />
               ) : (

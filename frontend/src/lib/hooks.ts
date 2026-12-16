@@ -18,16 +18,19 @@ export function useApi<T>(loader: () => Promise<T>, deps: unknown[] = []): Async
   const [loading, setLoading] = useState(true);
   const loaderRef = useRef(loader);
   loaderRef.current = loader;
+  const requestId = useRef(0);
 
   const reload = useCallback(async () => {
+    const id = ++requestId.current;
     setLoading(true);
     setError(null);
     try {
-      setData(await loaderRef.current());
+      const result = await loaderRef.current();
+      if (id === requestId.current) setData(result);
     } catch (err) {
-      setError(errorMessage(err));
+      if (id === requestId.current) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (id === requestId.current) setLoading(false);
     }
   }, []);
 

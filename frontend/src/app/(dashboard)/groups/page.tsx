@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useDeferredValue, useState } from "react";
+import { FormEvent, useDeferredValue, useEffect, useState } from "react";
 
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -11,7 +11,9 @@ import {
   Field,
   Input,
   Modal,
+  Notice,
   PageHeader,
+  Pagination,
   Select,
   Spinner,
   Textarea,
@@ -39,6 +41,18 @@ const EMPTY_FORM: GroupForm = {
   target_kind: "GROUP",
 };
 
+type RowAction = "toggle" | "delete";
+
+interface RowBusy {
+  id: string;
+  action: RowAction;
+}
+
+interface PageNotice {
+  tone: "success" | "error";
+  message: string;
+}
+
 export default function GroupsPage() {
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
@@ -60,7 +74,14 @@ export default function GroupsPage() {
   const [form, setForm] = useState<GroupForm>(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
+  const [busy, setBusy] = useState<RowBusy | null>(null);
+  const [notice, setNotice] = useState<PageNotice | null>(null);
+
+  const filtersActive = deferredSearch.length > 0 || statusFilter !== "";
+
+  useEffect(() => {
+    if (data && data.items.length === 0 && page > 1) setPage((value) => value - 1);
+  }, [data, page]);
 
   function openCreate() {
     setEditing(null);
@@ -105,6 +126,7 @@ export default function GroupsPage() {
         await api("/groups", { method: "POST", json: payload });
       }
       setModalOpen(false);
+      setNotice({ tone: "success", message: editing ? "Group updated." : "Group registered." });
       await reload();
     } catch (err) {
       setFormError(errorMessage(err));
@@ -114,28 +136,40 @@ export default function GroupsPage() {
   }
 
   async function toggleStatus(group: Group) {
-    setBusyId(group.id);
+    setBusy({ id: group.id, action: "toggle" });
+    setNotice(null);
     try {
       const action = group.status === "ACTIVE" ? "deactivate" : "activate";
       await api(`/groups/${group.id}/${action}`, { method: "POST" });
+      setNotice({
+        tone: "success",
+        message: action === "activate" ? "Group activated." : "Group deactivated.",
+      });
       await reload();
     } catch (err) {
-      alert(errorMessage(err));
+      setNotice({ tone: "error", message: errorMessage(err) });
     } finally {
-      setBusyId(null);
+      setBusy(null);
     }
   }
 
   async function remove(group: Group) {
-    if (!window.confirm(`Delete group "${group.name}"? Groups with campaign history cannot be deleted.`)) return;
-    setBusyId(group.id);
+    if (
+      !window.confirm(
+        `Delete group "${group.name}"? Groups with campaign history cannot be deleted.`
+      )
+    )
+      return;
+    setBusy({ id: group.id, action: "delete" });
+    setNotice(null);
     try {
       await api(`/groups/${group.id}`, { method: "DELETE" });
+      setNotice({ tone: "success", message: "Group deleted." });
       await reload();
     } catch (err) {
-      alert(errorMessage(err));
+      setNotice({ tone: "error", message: errorMessage(err) });
     } finally {
-      setBusyId(null);
+      setBusy(null);
     }
   }
 
@@ -150,6 +184,7 @@ export default function GroupsPage() {
       <div className="toolbar">
         <Input
           placeholder="Search by name or URL…"
+          aria-label="Search groups"
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -158,6 +193,7 @@ export default function GroupsPage() {
           style={{ minWidth: 260 }}
         />
         <Select
+          aria-label="Filter groups by status"
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | GroupStatus);
@@ -171,16 +207,40 @@ export default function GroupsPage() {
       </div>
 
       {error ? <ErrorBox message={error} /> : null}
+      {notice ? (
+        <Notice tone={notice.tone} onClose={() => setNotice(null)}>
+          {notice.message}
+        </Notice>
+      ) : null}
 
-      <Card>
+      <Card busy={loading && Boolean(data)}>
         {loading && !data ? (
-          <Spinner />
+          <Spinner label="Loading groups…" />
         ) : !data || data.items.length === 0 ? (
-          <EmptyState
-            title="No groups yet"
-            hint="Register the Facebook groups you publish to."
-            action={<Button onClick={openCreate}>Register your first group</Button>}
-          />
+          filtersActive ? (
+            <EmptyState
+              title="No groups match your filters"
+              hint="Try a different search term or status."
+              action={
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSearch("");
+                    setStatusFilter("");
+                    setPage(1);
+                  }}
+                >
+                  Clear filters
+                </Button>
+              }
+            />
+          ) : (
+            <EmptyState
+              title="No groups yet"
+              hint="Register the Facebook groups you publish to."
+              action={<Button onClick={openCreate}>Register your first group</Button>}
+            />
+          )
         ) : (
           <>
             <div className="table-wrap">
@@ -196,81 +256,81 @@ export default function GroupsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.items.map((group) => (
-                    <tr key={group.id}>
-                      <td>
-                        <strong>{group.name}</strong>
-                        {group.description ? (
-                          <div className="muted" style={{ fontSize: "0.78rem", maxWidth: 260 }}>
-                            {group.description}
+                  {data.items.map((group) => {
+                    const rowBusy = busy?.id === group.id;
+                    return (
+                      <tr key={group.id}>
+                        <td>
+                          <strong>{group.name}</strong>
+                          {group.description ? (
+                            <div className="muted" style={{ fontSize: "0.78rem", maxWidth: 260 }}>
+                              {group.description}
+                            </div>
+                          ) : null}
+                        </td>
+                        <td className="cell-error">
+                          <a href={group.normalized_url} target="_blank" rel="noreferrer">
+                            {group.normalized_url.replace("https://facebook.com", "")}
+                          </a>
+                        </td>
+                        <td>{group.target_kind}</td>
+                        <td>
+                          {group.categories.length === 0 ? (
+                            <span className="muted">—</span>
+                          ) : (
+                            group.categories.map((tag) => (
+                              <span key={tag} className="tag">
+                                {tag}
+                              </span>
+                            ))
+                          )}
+                        </td>
+                        <td>
+                          <StatusBadge status={group.status} />
+                        </td>
+                        <td>
+                          <div className="row gap" style={{ justifyContent: "flex-end" }}>
+                            <Button
+                              variant="ghost"
+                              small
+                              disabled={rowBusy}
+                              onClick={() => openEdit(group)}
+                            >
+                              Edit
+                            </Button>
+                            <Button
+                              variant="secondary"
+                              small
+                              loading={rowBusy && busy?.action === "toggle"}
+                              disabled={rowBusy && busy?.action !== "toggle"}
+                              onClick={() => toggleStatus(group)}
+                            >
+                              {group.status === "ACTIVE" ? "Deactivate" : "Activate"}
+                            </Button>
+                            <Button
+                              variant="danger"
+                              small
+                              loading={rowBusy && busy?.action === "delete"}
+                              disabled={rowBusy && busy?.action !== "delete"}
+                              onClick={() => remove(group)}
+                            >
+                              Delete
+                            </Button>
                           </div>
-                        ) : null}
-                      </td>
-                      <td className="cell-error">
-                        <a href={group.normalized_url} target="_blank" rel="noreferrer">
-                          {group.normalized_url.replace("https://facebook.com", "")}
-                        </a>
-                      </td>
-                      <td>{group.target_kind}</td>
-                      <td>
-                        {group.categories.map((tag) => (
-                          <span key={tag} className="tag">
-                            {tag}
-                          </span>
-                        ))}
-                      </td>
-                      <td>
-                        <StatusBadge status={group.status} />
-                      </td>
-                      <td>
-                        <div className="row gap" style={{ justifyContent: "flex-end" }}>
-                          <Button variant="ghost" small onClick={() => openEdit(group)}>
-                            Edit
-                          </Button>
-                          <Button
-                            variant="secondary"
-                            small
-                            loading={busyId === group.id}
-                            onClick={() => toggleStatus(group)}
-                          >
-                            {group.status === "ACTIVE" ? "Deactivate" : "Activate"}
-                          </Button>
-                          <Button variant="danger" small onClick={() => remove(group)}>
-                            Delete
-                          </Button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
-            <div className="pagination">
-              <span className="muted">
-                {data.total} group{data.total === 1 ? "" : "s"}
-              </span>
-              <div className="row gap">
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={page <= 1}
-                  onClick={() => setPage((value) => value - 1)}
-                >
-                  Previous
-                </Button>
-                <span className="muted">
-                  {data.page} / {Math.max(data.pages, 1)}
-                </span>
-                <Button
-                  variant="secondary"
-                  small
-                  disabled={page >= data.pages}
-                  onClick={() => setPage((value) => value + 1)}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
+            <Pagination
+              page={data.page}
+              pages={data.pages}
+              total={data.total}
+              label={data.total === 1 ? "group" : "groups"}
+              onPage={setPage}
+            />
           </>
         )}
       </Card>

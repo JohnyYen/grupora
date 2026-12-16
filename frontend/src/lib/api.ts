@@ -1,5 +1,8 @@
+import { formatApiDetail } from "@/lib/format";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
 const TOKEN_KEY = "grupora.token";
+export const UNAUTHORIZED_EVENT = "grupora:unauthorized";
 
 export class ApiError extends Error {
   status: number;
@@ -23,6 +26,24 @@ export function setToken(token: string | null): void {
   else window.localStorage.removeItem(TOKEN_KEY);
 }
 
+async function toApiError(response: Response): Promise<ApiError> {
+  let detail = response.statusText || `HTTP ${response.status}`;
+  let code: string | undefined;
+  try {
+    const data = (await response.json()) as { detail?: unknown; code?: unknown };
+    const formatted = formatApiDetail(data.detail);
+    if (formatted) detail = formatted;
+    if (typeof data.code === "string") code = data.code;
+  } catch {
+    // non JSON error body
+  }
+  if (response.status === 401) {
+    setToken(null);
+    if (typeof window !== "undefined") window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
+  }
+  return new ApiError(response.status, detail, code);
+}
+
 interface ApiOptions extends Omit<RequestInit, "body"> {
   json?: unknown;
   body?: BodyInit;
@@ -39,21 +60,19 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     body = JSON.stringify(options.json);
   }
 
-  const response = await fetch(`${API_URL}${path}`, { ...options, headers, body });
-
-  if (!response.ok) {
-    let detail = response.statusText || `HTTP ${response.status}`;
-    let code: string | undefined;
-    try {
-      const data = (await response.json()) as { detail?: string; code?: string };
-      detail = data.detail ?? detail;
-      code = data.code;
-    } catch {
-      // non JSON error body
-    }
-    if (response.status === 401) setToken(null);
-    throw new ApiError(response.status, detail, code);
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { ...options, headers, body });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "request failed";
+    throw new ApiError(
+      0,
+      `Cannot reach the API server (${reason}). Check your connection and that the backend is running.`,
+      "NETWORK_ERROR"
+    );
   }
+
+  if (!response.ok) throw await toApiError(response);
 
   if (response.status === 204) return undefined as T;
   const contentType = response.headers.get("content-type") ?? "";
@@ -65,8 +84,14 @@ export async function apiBlob(path: string): Promise<Blob> {
   const headers = new Headers();
   const token = getToken();
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  const response = await fetch(`${API_URL}${path}`, { headers });
-  if (!response.ok) throw new ApiError(response.status, `HTTP ${response.status}`);
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, { headers });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "request failed";
+    throw new ApiError(0, `Cannot reach the API server (${reason}).`, "NETWORK_ERROR");
+  }
+  if (!response.ok) throw await toApiError(response);
   return response.blob();
 }
 
