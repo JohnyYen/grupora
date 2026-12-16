@@ -971,6 +971,76 @@ p {
   flex-shrink: 0;
 }
 
+/* ---------- onboarding ---------- */
+
+.onboarding-card {
+  border-color: rgba(99, 102, 241, 0.35);
+  background: linear-gradient(180deg, rgba(99, 102, 241, 0.08), transparent 55%),
+    var(--panel);
+}
+
+.onboarding-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.onboarding-head h2 {
+  font-size: 1.05rem;
+}
+
+.onboarding-head p {
+  margin-top: 3px;
+  font-size: 0.86rem;
+}
+
+.onboarding-steps {
+  list-style: none;
+  margin: 16px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.onboarding-step {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.onboarding-step-index {
+  flex-shrink: 0;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--accent-soft);
+  color: var(--accent-hover);
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.onboarding-step strong {
+  font-size: 0.92rem;
+}
+
+.onboarding-step p {
+  margin-top: 2px;
+  font-size: 0.85rem;
+}
+
+.onboarding-foot {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-soft);
+}
+
 @media (max-width: 860px) {
   .shell {
     flex-direction: column;

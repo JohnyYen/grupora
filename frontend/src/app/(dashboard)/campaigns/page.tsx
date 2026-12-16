@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -17,6 +17,11 @@ import {
   Select,
   Spinner,
 } from "@/components/ui";
+import {
+  CampaignOnboardingCard,
+  CampaignOnboardingModal,
+} from "@/features/onboarding/campaign-onboarding";
+import { useCampaignOnboarding } from "@/features/onboarding/use-onboarding";
 import { api } from "@/lib/api";
 import { errorMessage, formatDateTime, humanize, toDateTimeLocal } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
@@ -85,6 +90,21 @@ export default function CampaignsPage() {
       ),
     [statusFilter, page]
   );
+
+  const {
+    ready: onboardingReady,
+    hidden: onboardingHidden,
+    status: onboardingStatus,
+    dismiss: dismissOnboarding,
+    complete: completeOnboarding,
+  } = useCampaignOnboarding();
+  const [guideOpen, setGuideOpen] = useState(false);
+
+  // Anyone who already ran the flow does not need the getting-started guide.
+  useEffect(() => {
+    if (!onboardingReady || onboardingStatus !== null) return;
+    if (data && data.items.length > 0) completeOnboarding();
+  }, [onboardingReady, onboardingStatus, data, completeOnboarding]);
 
   const [builderOpen, setBuilderOpen] = useState(false);
   const [name, setName] = useState("");
@@ -157,6 +177,7 @@ export default function CampaignsPage() {
       setPostId("");
       setSelectedGroups({});
       setNotice({ tone: "success", message: "Campaign scheduled." });
+      completeOnboarding();
       await reload();
     } catch (err) {
       setBuilderError(errorMessage(err));
@@ -231,8 +252,22 @@ export default function CampaignsPage() {
       <PageHeader
         title="Campaigns"
         subtitle="One post, many destinations. Each destination runs and fails independently."
-        actions={<Button onClick={openBuilder}>New campaign</Button>}
+        actions={
+          <>
+            <Button variant="ghost" onClick={() => setGuideOpen(true)}>
+              How it works
+            </Button>
+            <Button onClick={openBuilder}>New campaign</Button>
+          </>
+        }
       />
+
+      {onboardingHidden ? null : (
+        <CampaignOnboardingCard
+          onDismiss={dismissOnboarding}
+          onCreate={openBuilder}
+        />
+      )}
 
       <div className="toolbar">
         <Select
@@ -279,7 +314,14 @@ export default function CampaignsPage() {
             <EmptyState
               title="No campaigns yet"
               hint="Pick a post, choose destination groups and schedule it."
-              action={<Button onClick={openBuilder}>Create a campaign</Button>}
+              action={
+                <div className="row gap wrap" style={{ justifyContent: "center" }}>
+                  <Button onClick={openBuilder}>Create a campaign</Button>
+                  <Button variant="secondary" onClick={() => setGuideOpen(true)}>
+                    How it works
+                  </Button>
+                </div>
+              }
             />
           )
         ) : (
@@ -543,6 +585,15 @@ export default function CampaignsPage() {
           </div>
         ) : null}
       </Modal>
+
+      <CampaignOnboardingModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onCreate={() => {
+          setGuideOpen(false);
+          openBuilder();
+        }}
+      />
     </div>
   );
 }
