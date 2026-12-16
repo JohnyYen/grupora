@@ -25,6 +25,9 @@ class ContentType(StrEnum):
 class Post(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "posts"
 
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )

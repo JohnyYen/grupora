@@ -28,6 +28,9 @@ class PublishingExecution(UUIDPrimaryKeyMixin, Base):
         ),
     )
 
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    )
     campaign_target_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("campaign_targets.id", ondelete="CASCADE"), index=True
     )

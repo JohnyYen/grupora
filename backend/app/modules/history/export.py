@@ -17,7 +17,7 @@ EXPORT_PAGE_SIZE = 200
 
 async def collect_target_rows(
     db: AsyncSession,
-    user_id: uuid.UUID,
+    tenant_id: uuid.UUID,
     *,
     status: TargetStatus | None = None,
     campaign_id: uuid.UUID | None = None,
@@ -29,7 +29,7 @@ async def collect_target_rows(
     page = 1
     while True:
         chunk, _total = await repo.list_targets(
-            user_id,
+            tenant_id,
             status=status,
             campaign_id=campaign_id,
             scheduled_from=scheduled_from,

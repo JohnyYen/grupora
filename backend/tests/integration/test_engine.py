@@ -120,6 +120,7 @@ async def test_restart_during_execution_recovers_as_unknown(
         target.attempt_count = 1
         session.add(
             PublishingExecution(
+                tenant_id=target.tenant_id,
                 campaign_target_id=target_id,
                 adapter="fake",
                 attempt_number=1,

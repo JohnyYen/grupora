@@ -35,8 +35,8 @@ class RuntimeSettings:
     retry_backoff_seconds: int
 
 
-async def load_values(db: AsyncSession, user_id: uuid.UUID) -> dict[str, object]:
-    rows = await db.scalars(select(AppSetting).where(AppSetting.user_id == user_id))
+async def load_values(db: AsyncSession, tenant_id: uuid.UUID) -> dict[str, object]:
+    rows = await db.scalars(select(AppSetting).where(AppSetting.tenant_id == tenant_id))
     values = dict(DEFAULTS)
     for row in rows:
         if row.key in DEFAULTS:
@@ -44,8 +44,8 @@ async def load_values(db: AsyncSession, user_id: uuid.UUID) -> dict[str, object]
     return values
 
 
-async def get_runtime_settings(db: AsyncSession, user_id: uuid.UUID) -> RuntimeSettings:
-    values = await load_values(db, user_id)
+async def get_runtime_settings(db: AsyncSession, tenant_id: uuid.UUID) -> RuntimeSettings:
+    values = await load_values(db, tenant_id)
     return RuntimeSettings(
         timezone=str(values.get("timezone", settings.default_timezone)),
         max_attempts=int(values.get("max_attempts", settings.default_max_attempts) or 3),

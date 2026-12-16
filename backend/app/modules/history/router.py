@@ -8,7 +8,7 @@ from fastapi import APIRouter, Query, Response
 from sqlalchemy import func, select
 
 from app.core.database.deps import DbSession
-from app.modules.auth.dependencies import CurrentUser
+from app.modules.auth.dependencies import CurrentTenant
 from app.modules.campaigns.domain import CampaignStatus, TargetStatus
 from app.modules.campaigns.schemas import CampaignPage
 from app.modules.campaigns.service import CampaignService
@@ -21,12 +21,12 @@ router = APIRouter(prefix="/history", tags=["history"])
 
 @router.get("/activity", response_model=ActivityPage)
 async def list_activity(
-    user: CurrentUser,
+    ctx: CurrentTenant,
     db: DbSession,
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> ActivityPage:
-    conditions = [ActivityLog.user_id == user.id]
+    conditions = [ActivityLog.tenant_id == ctx.tenant_id]
     total = await db.scalar(select(func.count()).select_from(ActivityLog).where(*conditions)) or 0
     rows = await db.scalars(
         select(ActivityLog)
@@ -46,7 +46,7 @@ async def list_activity(
 
 @router.get("/campaigns", response_model=CampaignPage)
 async def list_campaign_history(
-    user: CurrentUser,
+    ctx: CurrentTenant,
     db: DbSession,
     campaign_status: Annotated[CampaignStatus | None, Query(alias="status")] = None,
     scheduled_from: Annotated[datetime | None, Query(alias="from")] = None,
@@ -55,7 +55,7 @@ async def list_campaign_history(
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> CampaignPage:
     return await CampaignService(db).list(
-        user.id,
+        ctx,
         status=campaign_status,
         scheduled_from=scheduled_from,
         scheduled_to=scheduled_to,
@@ -66,7 +66,7 @@ async def list_campaign_history(
 
 @router.get("/export")
 async def export_history(
-    user: CurrentUser,
+    ctx: CurrentTenant,
     db: DbSession,
     format: Literal["csv", "json"] = "csv",
     target_status: Annotated[TargetStatus | None, Query(alias="status")] = None,
@@ -76,7 +76,7 @@ async def export_history(
 ) -> Response:
     rows = await collect_target_rows(
         db,
-        user.id,
+        ctx.tenant_id,
         status=target_status,
         campaign_id=campaign_id,
         scheduled_from=scheduled_from,

@@ -15,9 +15,12 @@ class FacebookGroup(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "facebook_groups"
     __table_args__ = (
-        UniqueConstraint("user_id", "normalized_url", name="uq_facebook_groups_user_url"),
+        UniqueConstraint("tenant_id", "normalized_url", name="uq_facebook_groups_tenant_url"),
     )
 
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )

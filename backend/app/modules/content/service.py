@@ -12,6 +12,7 @@ from app.modules.content.models import MediaAsset, Post, PostStatus
 from app.modules.content.repository import PostRepository
 from app.modules.content.schemas import PostCreate, PostPage, PostUpdate
 from app.modules.history.activity import record_activity
+from app.modules.tenancy.context import TenantContext
 
 MAX_MEDIA_PER_POST = 10
 
@@ -24,7 +25,7 @@ class PostService:
 
     async def list(
         self,
-        user_id: uuid.UUID,
+        ctx: TenantContext,
         *,
         query: str | None = None,
         status: PostStatus | None = None,
@@ -32,7 +33,7 @@ class PostService:
         page_size: int = 20,
     ) -> PostPage:
         items, total = await self.posts.list(
-            user_id, query=query, status=status, page=page, page_size=page_size
+            ctx.tenant_id, query=query, status=status, page=page, page_size=page_size
         )
         return PostPage(
             items=items,  # type: ignore[arg-type]
@@ -42,28 +43,34 @@ class PostService:
             pages=self.posts.pages(total, page_size),
         )
 
-    async def get(self, user_id: uuid.UUID, post_id: uuid.UUID) -> Post:
-        post = await self.posts.get(user_id, post_id)
+    async def get(self, ctx: TenantContext, post_id: uuid.UUID) -> Post:
+        post = await self.posts.get(ctx.tenant_id, post_id)
         if post is None:
             raise NotFoundError("Post not found")
         return post
 
-    async def create(self, user_id: uuid.UUID, data: PostCreate) -> Post:
-        post = Post(user_id=user_id, title=data.title.strip(), content=data.content)
+    async def create(self, ctx: TenantContext, data: PostCreate) -> Post:
+        post = Post(
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
+            title=data.title.strip(),
+            content=data.content,
+        )
         await self.posts.add(post)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="post",
             entity_id=post.id,
             action="post.created",
             metadata={"title": post.title},
         )
         await self.db.commit()
-        return await self.get(user_id, post.id)
+        return await self.get(ctx, post.id)
 
-    async def update(self, user_id: uuid.UUID, post_id: uuid.UUID, data: PostUpdate) -> Post:
-        post = await self.get(user_id, post_id)
+    async def update(self, ctx: TenantContext, post_id: uuid.UUID, data: PostUpdate) -> Post:
+        post = await self.get(ctx, post_id)
         if data.title is not None:
             post.title = data.title.strip()
         if data.content is not None:
@@ -72,20 +79,22 @@ class PostService:
             post.status = data.status
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="post",
             entity_id=post.id,
             action="post.updated",
             metadata={"title": post.title},
         )
         await self.db.commit()
-        return await self.get(user_id, post.id)
+        return await self.get(ctx, post.id)
 
-    async def duplicate(self, user_id: uuid.UUID, post_id: uuid.UUID) -> Post:
-        source = await self.get(user_id, post_id)
+    async def duplicate(self, ctx: TenantContext, post_id: uuid.UUID) -> Post:
+        source = await self.get(ctx, post_id)
         copy = Post(
             id=uuid.uuid4(),
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             title=f"{source.title} (copy)"[:255],
             content=source.content,
             content_type=source.content_type,
@@ -106,23 +115,25 @@ class PostService:
         await self.posts.add(copy)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="post",
             entity_id=copy.id,
             action="post.duplicated",
             metadata={"source_id": str(source.id)},
         )
         await self.db.commit()
-        return await self.get(user_id, copy.id)
+        return await self.get(ctx, copy.id)
 
-    async def delete(self, user_id: uuid.UUID, post_id: uuid.UUID) -> None:
-        post = await self.get(user_id, post_id)
+    async def delete(self, ctx: TenantContext, post_id: uuid.UUID) -> None:
+        post = await self.get(ctx, post_id)
         paths = [asset.file_path for asset in post.media]
         try:
             await self.posts.delete(post)
             record_activity(
                 self.db,
-                user_id=user_id,
+                tenant_id=ctx.tenant_id,
+                user_id=ctx.user_id,
                 entity_type="post",
                 entity_id=post.id,
                 action="post.deleted",
@@ -139,14 +150,14 @@ class PostService:
 
     async def add_media(
         self,
-        user_id: uuid.UUID,
+        ctx: TenantContext,
         post_id: uuid.UUID,
         *,
         filename: str,
         data: bytes,
         declared_mime: str | None,
     ) -> MediaAsset:
-        post = await self.get(user_id, post_id)
+        post = await self.get(ctx, post_id)
         if len(post.media) >= MAX_MEDIA_PER_POST:
             raise ValidationError(f"A post can have at most {MAX_MEDIA_PER_POST} images")
         if len(data) > settings.media_max_bytes:
@@ -168,9 +179,9 @@ class PostService:
         return asset
 
     async def get_media_file(
-        self, user_id: uuid.UUID, post_id: uuid.UUID, media_id: uuid.UUID
+        self, ctx: TenantContext, post_id: uuid.UUID, media_id: uuid.UUID
     ) -> tuple[MediaAsset, bytes]:
-        await self.get(user_id, post_id)
+        await self.get(ctx, post_id)
         asset = await self.posts.get_media(post_id, media_id)
         if asset is None:
             raise NotFoundError("Media not found")
@@ -180,9 +191,9 @@ class PostService:
         return asset, data
 
     async def delete_media(
-        self, user_id: uuid.UUID, post_id: uuid.UUID, media_id: uuid.UUID
+        self, ctx: TenantContext, post_id: uuid.UUID, media_id: uuid.UUID
     ) -> None:
-        post = await self.get(user_id, post_id)
+        post = await self.get(ctx, post_id)
         asset = await self.posts.get_media(post_id, media_id)
         if asset is None:
             raise NotFoundError("Media not found")

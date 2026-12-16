@@ -23,6 +23,5 @@ class UserRepository:
 
     async def add(self, user: User) -> User:
         self.db.add(user)
-        await self.db.commit()
-        await self.db.refresh(user)
+        await self.db.flush()
         return user

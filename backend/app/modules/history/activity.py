@@ -11,6 +11,7 @@ from app.modules.history.models import ActivityLog
 def record_activity(
     db: AsyncSession,
     *,
+    tenant_id: uuid.UUID,
     user_id: uuid.UUID,
     entity_type: str,
     action: str,
@@ -20,6 +21,7 @@ def record_activity(
     """Stage an activity entry in the caller's transaction (no commit here)."""
     db.add(
         ActivityLog(
+            tenant_id=tenant_id,
             user_id=user_id,
             entity_type=entity_type,
             entity_id=entity_id,

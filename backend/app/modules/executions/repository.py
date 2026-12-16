@@ -18,7 +18,7 @@ class ExecutionRepository:
 
     async def list_targets(
         self,
-        user_id: uuid.UUID,
+        tenant_id: uuid.UUID,
         *,
         status: TargetStatus | None = None,
         campaign_id: uuid.UUID | None = None,
@@ -28,7 +28,7 @@ class ExecutionRepository:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[tuple[CampaignTarget, Campaign]], int]:
-        conditions = [Campaign.user_id == user_id]
+        conditions = [Campaign.tenant_id == tenant_id]
         if status is not None:
             conditions.append(CampaignTarget.status == status)
         if campaign_id is not None:
@@ -65,14 +65,14 @@ class ExecutionRepository:
 
     async def list_attempts(
         self,
-        user_id: uuid.UUID,
+        tenant_id: uuid.UUID,
         *,
         target_id: uuid.UUID | None = None,
         status: ExecutionStatus | None = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[PublishingExecution], int]:
-        conditions = [Campaign.user_id == user_id]
+        conditions = [Campaign.tenant_id == tenant_id]
         if target_id is not None:
             conditions.append(PublishingExecution.campaign_target_id == target_id)
         if status is not None:

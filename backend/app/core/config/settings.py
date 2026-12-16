@@ -43,6 +43,24 @@ class Settings(BaseSettings):
 
     facebook_graph_url: str = "https://graph.facebook.com/v21.0"
 
+    # SaaS / multi-tenancy
+    deployment_mode: Literal["self_hosted", "saas"] = "self_hosted"
+    billing_provider: Literal["mock", "stripe"] = "mock"
+    billing_webhook_secret: str = "whsec_dev_change_me"
+    billing_webhook_tolerance_seconds: int = 300
+    stripe_secret_key: str = ""
+    stripe_api_url: str = "https://api.stripe.com/v1"
+    billing_success_url: str = "http://localhost:3000/settings?billing=success"
+    billing_cancel_url: str = "http://localhost:3000/settings?billing=cancel"
+    billing_portal_return_url: str = "http://localhost:3000/settings"
+    default_plan_code: str = "pro"
+    trial_days: int = 14
+    billing_enforcement: bool = False
+
+    @property
+    def is_saas(self) -> bool:
+        return self.deployment_mode == "saas"
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_origins(cls, value: Any) -> Any:

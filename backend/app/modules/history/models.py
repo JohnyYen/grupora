@@ -15,6 +15,9 @@ class ActivityLog(UUIDPrimaryKeyMixin, Base):
 
     __tablename__ = "activity_logs"
 
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )

@@ -11,6 +11,7 @@ from app.core.exceptions.handlers import register_exception_handlers
 from app.infrastructure.scheduler.runtime import scheduler_runtime
 from app.modules.accounts.router import router as accounts_router
 from app.modules.auth.router import router as auth_router
+from app.modules.billing.router import router as billing_router
 from app.modules.campaigns.router import router as campaigns_router
 from app.modules.content.router import router as content_router
 from app.modules.executions.router import router as executions_router
@@ -19,6 +20,7 @@ from app.modules.history.router import router as history_router
 from app.modules.overview.router import router as overview_router
 from app.modules.scheduler.router import router as scheduler_router
 from app.modules.settings.router import router as settings_router
+from app.modules.tenancy.router import router as tenancy_router
 
 
 @asynccontextmanager
@@ -55,6 +57,8 @@ def create_app() -> FastAPI:
 
     for router in (
         auth_router,
+        tenancy_router,
+        billing_router,
         accounts_router,
         groups_router,
         content_router,

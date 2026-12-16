@@ -6,7 +6,7 @@ from app.core.config.settings import settings
 from app.core.database.deps import DbSession
 from app.infrastructure.publishers.registry import registry
 from app.infrastructure.scheduler.runtime import scheduler_runtime
-from app.modules.auth.dependencies import CurrentUser
+from app.modules.auth.dependencies import CurrentTenant
 from app.modules.settings.schemas import (
     SchedulerStatus,
     SettingsRead,
@@ -37,16 +37,16 @@ def _build_read(request: Request, values: dict[str, object]) -> SettingsRead:
 
 
 @router.get("", response_model=SettingsRead)
-async def read_settings(request: Request, user: CurrentUser, db: DbSession) -> SettingsRead:
-    values = await SettingsService(db).get(user.id)
+async def read_settings(request: Request, ctx: CurrentTenant, db: DbSession) -> SettingsRead:
+    values = await SettingsService(db).get(ctx.tenant_id)
     return _build_read(request, values)
 
 
 @router.patch("", response_model=SettingsRead)
 async def update_settings(
-    request: Request, data: SettingsUpdate, user: CurrentUser, db: DbSession
+    request: Request, data: SettingsUpdate, ctx: CurrentTenant, db: DbSession
 ) -> SettingsRead:
-    values = await SettingsService(db).update(user.id, data)
+    values = await SettingsService(db).update(ctx.tenant_id, ctx.user_id, data)
     if data.scheduler_interval_seconds is not None:
         runtime = getattr(request.app.state, "scheduler", scheduler_runtime)
         runtime.reschedule(data.scheduler_interval_seconds)

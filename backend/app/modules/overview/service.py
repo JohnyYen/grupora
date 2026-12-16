@@ -22,10 +22,10 @@ from app.modules.overview.schemas import (
 )
 
 
-async def build_overview(db: AsyncSession, user_id: uuid.UUID) -> OverviewResponse:
+async def build_overview(db: AsyncSession, tenant_id: uuid.UUID) -> OverviewResponse:
     groups_total = (
         await db.scalar(
-            select(func.count()).select_from(FacebookGroup).where(FacebookGroup.user_id == user_id)
+            select(func.count()).select_from(FacebookGroup).where(FacebookGroup.tenant_id == tenant_id)
         )
         or 0
     )
@@ -33,39 +33,39 @@ async def build_overview(db: AsyncSession, user_id: uuid.UUID) -> OverviewRespon
         await db.scalar(
             select(func.count())
             .select_from(FacebookGroup)
-            .where(FacebookGroup.user_id == user_id, FacebookGroup.status == GroupStatus.ACTIVE)
+            .where(FacebookGroup.tenant_id == tenant_id, FacebookGroup.status == GroupStatus.ACTIVE)
         )
         or 0
     )
     posts_total = (
-        await db.scalar(select(func.count()).select_from(Post).where(Post.user_id == user_id)) or 0
+        await db.scalar(select(func.count()).select_from(Post).where(Post.tenant_id == tenant_id)) or 0
     )
     posts_drafts = (
         await db.scalar(
             select(func.count())
             .select_from(Post)
-            .where(Post.user_id == user_id, Post.status == PostStatus.DRAFT)
+            .where(Post.tenant_id == tenant_id, Post.status == PostStatus.DRAFT)
         )
         or 0
     )
 
     campaign_rows = await db.execute(
         select(Campaign.status, func.count())
-        .where(Campaign.user_id == user_id)
+        .where(Campaign.tenant_id == tenant_id)
         .group_by(Campaign.status)
     )
     campaign_counts = {status.value: 0 for status in CampaignStatus}
     for status, count in campaign_rows:
         campaign_counts[status.value] = count
 
-    target_counts = await CampaignRepository(db).counts_by_status(user_id)
+    target_counts = await CampaignRepository(db).counts_by_status(tenant_id)
     targets = {status.value: target_counts.get(status, 0) for status in TargetStatus}
 
     upcoming_rows = (
         await db.scalars(
             select(Campaign)
             .options(selectinload(Campaign.targets))
-            .where(Campaign.user_id == user_id, Campaign.scheduled_at >= utcnow())
+            .where(Campaign.tenant_id == tenant_id, Campaign.scheduled_at >= utcnow())
             .order_by(Campaign.scheduled_at.asc())
             .limit(5)
         )
@@ -83,7 +83,7 @@ async def build_overview(db: AsyncSession, user_id: uuid.UUID) -> OverviewRespon
 
     activity_rows = await db.scalars(
         select(ActivityLog)
-        .where(ActivityLog.user_id == user_id)
+        .where(ActivityLog.tenant_id == tenant_id)
         .order_by(ActivityLog.created_at.desc())
         .limit(10)
     )

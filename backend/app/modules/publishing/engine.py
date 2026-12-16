@@ -117,6 +117,7 @@ class PublishEngine:
                 campaign.status = compute_campaign_status([t.status for t in campaign.targets])
                 record_activity(
                     self.db,
+                    tenant_id=campaign.tenant_id,
                     user_id=campaign.user_id,
                     entity_type="campaign_target",
                     entity_id=target.id,
@@ -140,12 +141,12 @@ class PublishEngine:
         return row
 
     async def _select_account(
-        self, user_id: uuid.UUID, group: FacebookGroup
+        self, tenant_id: uuid.UUID, group: FacebookGroup
     ) -> FacebookAccount | None:
         accounts = list(
             await self.db.scalars(
                 select(FacebookAccount).where(
-                    FacebookAccount.user_id == user_id,
+                    FacebookAccount.tenant_id == tenant_id,
                     FacebookAccount.connection_status == ConnectionStatus.CONNECTED,
                 )
             )
@@ -167,7 +168,7 @@ class PublishEngine:
         if target.claim_token != claim_token or target.status is not TargetStatus.PROCESSING:
             return target.status
 
-        account = await self._select_account(campaign.user_id, group)
+        account = await self._select_account(campaign.tenant_id, group)
         attempt_number = target.attempt_count + 1
         request = PublishRequest(
             target_id=target.id,
@@ -181,6 +182,7 @@ class PublishEngine:
         adapter = self.registry.for_request(request)
 
         execution = PublishingExecution(
+            tenant_id=campaign.tenant_id,
             campaign_target_id=target.id,
             adapter=adapter.name,
             attempt_number=attempt_number,
@@ -231,7 +233,7 @@ class PublishEngine:
         result: PublishResult,
     ) -> None:
         now = utcnow()
-        runtime = await get_runtime_settings(self.db, campaign.user_id)
+        runtime = await get_runtime_settings(self.db, campaign.tenant_id)
         execution.status = _execution_status(result.outcome)
         execution.finished_at = now
         execution.error_message = result.message or None
@@ -267,6 +269,7 @@ class PublishEngine:
         campaign.status = compute_campaign_status(statuses)
         record_activity(
             self.db,
+            tenant_id=campaign.tenant_id,
             user_id=campaign.user_id,
             entity_type="campaign_target",
             entity_id=target.id,

@@ -13,6 +13,7 @@ from app.modules.accounts.models import ConnectionStatus, ConnectionType, Facebo
 from app.modules.accounts.repository import AccountRepository
 from app.modules.accounts.schemas import AccountCreate, AccountUpdate
 from app.modules.history.activity import record_activity
+from app.modules.tenancy.context import TenantContext
 
 
 class AccountService:
@@ -20,18 +21,19 @@ class AccountService:
         self.db = db
         self.accounts = AccountRepository(db)
 
-    async def list(self, user_id: uuid.UUID) -> list[FacebookAccount]:
-        return await self.accounts.list_by_user(user_id)
+    async def list(self, ctx: TenantContext) -> list[FacebookAccount]:
+        return await self.accounts.list_by_tenant(ctx.tenant_id)
 
-    async def get(self, user_id: uuid.UUID, account_id: uuid.UUID) -> FacebookAccount:
-        account = await self.accounts.get(user_id, account_id)
+    async def get(self, ctx: TenantContext, account_id: uuid.UUID) -> FacebookAccount:
+        account = await self.accounts.get(ctx.tenant_id, account_id)
         if account is None:
             raise NotFoundError("Account not found")
         return account
 
-    async def create(self, user_id: uuid.UUID, data: AccountCreate) -> FacebookAccount:
+    async def create(self, ctx: TenantContext, data: AccountCreate) -> FacebookAccount:
         account = FacebookAccount(
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             account_name=data.account_name,
             connection_type=data.connection_type,
             external_account_id=data.external_account_id,
@@ -43,7 +45,8 @@ class AccountService:
         self.accounts.db.add(account)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="facebook_account",
             entity_id=account.id,
             action="account.created",
@@ -54,9 +57,9 @@ class AccountService:
         return account
 
     async def update(
-        self, user_id: uuid.UUID, account_id: uuid.UUID, data: AccountUpdate
+        self, ctx: TenantContext, account_id: uuid.UUID, data: AccountUpdate
     ) -> FacebookAccount:
-        account = await self.get(user_id, account_id)
+        account = await self.get(ctx, account_id)
         if data.account_name is not None:
             account.account_name = data.account_name
         if data.connection_type is not None:
@@ -70,13 +73,14 @@ class AccountService:
         await self.db.refresh(account)
         return account
 
-    async def disconnect(self, user_id: uuid.UUID, account_id: uuid.UUID) -> FacebookAccount:
-        account = await self.get(user_id, account_id)
+    async def disconnect(self, ctx: TenantContext, account_id: uuid.UUID) -> FacebookAccount:
+        account = await self.get(ctx, account_id)
         account.connection_status = ConnectionStatus.DISCONNECTED
         account.access_token_encrypted = None
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="facebook_account",
             entity_id=account.id,
             action="account.disconnected",
@@ -85,11 +89,12 @@ class AccountService:
         await self.db.refresh(account)
         return account
 
-    async def delete(self, user_id: uuid.UUID, account_id: uuid.UUID) -> None:
-        account = await self.get(user_id, account_id)
+    async def delete(self, ctx: TenantContext, account_id: uuid.UUID) -> None:
+        account = await self.get(ctx, account_id)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="facebook_account",
             entity_id=account.id,
             action="account.deleted",
@@ -99,9 +104,9 @@ class AccountService:
         await self.db.commit()
 
     async def check_connection(
-        self, user_id: uuid.UUID, account_id: uuid.UUID
+        self, ctx: TenantContext, account_id: uuid.UUID
     ) -> tuple[ConnectionStatus, str, datetime]:
-        account = await self.get(user_id, account_id)
+        account = await self.get(ctx, account_id)
         now = datetime.now(UTC)
 
         if account.connection_type == ConnectionType.SESSION:

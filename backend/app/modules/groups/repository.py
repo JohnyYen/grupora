@@ -17,13 +17,13 @@ class GroupRepository:
 
     def _filters(
         self,
-        user_id: uuid.UUID,
+        tenant_id: uuid.UUID,
         *,
         query: str | None = None,
         status: GroupStatus | None = None,
         category: str | None = None,
     ) -> list[Any]:
-        conditions: list[Any] = [FacebookGroup.user_id == user_id]
+        conditions: list[Any] = [FacebookGroup.tenant_id == tenant_id]
         if query:
             pattern = f"%{query.strip()}%"
             conditions.append(
@@ -37,7 +37,7 @@ class GroupRepository:
 
     async def list(
         self,
-        user_id: uuid.UUID,
+        tenant_id: uuid.UUID,
         *,
         query: str | None = None,
         status: GroupStatus | None = None,
@@ -45,7 +45,7 @@ class GroupRepository:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[FacebookGroup], int]:
-        conditions = self._filters(user_id, query=query, status=status, category=category)
+        conditions = self._filters(tenant_id, query=query, status=status, category=category)
         total = (
             await self.db.scalar(select(func.count()).select_from(FacebookGroup).where(*conditions))
             or 0
@@ -59,26 +59,26 @@ class GroupRepository:
         )
         return list(result), total
 
-    async def categories(self, user_id: uuid.UUID) -> list[str]:
+    async def categories(self, tenant_id: uuid.UUID) -> list[str]:
         rows = await self.db.scalars(
-            select(FacebookGroup.categories).where(FacebookGroup.user_id == user_id)
+            select(FacebookGroup.categories).where(FacebookGroup.tenant_id == tenant_id)
         )
         tags = {tag for row in rows for tag in (row or [])}
         return sorted(tags)
 
-    async def get(self, user_id: uuid.UUID, group_id: uuid.UUID) -> FacebookGroup | None:
+    async def get(self, tenant_id: uuid.UUID, group_id: uuid.UUID) -> FacebookGroup | None:
         return await self.db.scalar(
             select(FacebookGroup).where(
-                FacebookGroup.id == group_id, FacebookGroup.user_id == user_id
+                FacebookGroup.id == group_id, FacebookGroup.tenant_id == tenant_id
             )
         )
 
     async def get_by_normalized_url(
-        self, user_id: uuid.UUID, normalized_url: str
+        self, tenant_id: uuid.UUID, normalized_url: str
     ) -> FacebookGroup | None:
         return await self.db.scalar(
             select(FacebookGroup).where(
-                FacebookGroup.user_id == user_id,
+                FacebookGroup.tenant_id == tenant_id,
                 FacebookGroup.normalized_url == normalized_url,
             )
         )

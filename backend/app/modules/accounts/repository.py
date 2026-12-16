@@ -12,18 +12,18 @@ class AccountRepository:
     def __init__(self, db: AsyncSession):
         self.db = db
 
-    async def list_by_user(self, user_id: uuid.UUID) -> list[FacebookAccount]:
+    async def list_by_tenant(self, tenant_id: uuid.UUID) -> list[FacebookAccount]:
         result = await self.db.scalars(
             select(FacebookAccount)
-            .where(FacebookAccount.user_id == user_id)
+            .where(FacebookAccount.tenant_id == tenant_id)
             .order_by(FacebookAccount.created_at.desc())
         )
         return list(result)
 
-    async def get(self, user_id: uuid.UUID, account_id: uuid.UUID) -> FacebookAccount | None:
+    async def get(self, tenant_id: uuid.UUID, account_id: uuid.UUID) -> FacebookAccount | None:
         return await self.db.scalar(
             select(FacebookAccount).where(
-                FacebookAccount.id == account_id, FacebookAccount.user_id == user_id
+                FacebookAccount.id == account_id, FacebookAccount.tenant_id == tenant_id
             )
         )
 

@@ -26,6 +26,9 @@ class Campaign(UUIDPrimaryKeyMixin, TimestampMixin, Base):
 
     __tablename__ = "campaigns"
 
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    )
     user_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("users.id", ondelete="CASCADE"), index=True
     )
@@ -58,6 +61,9 @@ class CampaignTarget(UUIDPrimaryKeyMixin, Base):
         UniqueConstraint("idempotency_key", name="uq_campaign_targets_idempotency_key"),
     )
 
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    )
     campaign_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("campaigns.id", ondelete="CASCADE"), index=True
     )

@@ -38,6 +38,7 @@ from app.modules.content.repository import PostRepository
 from app.modules.groups.domain import GroupStatus
 from app.modules.groups.models import FacebookGroup
 from app.modules.history.activity import record_activity
+from app.modules.tenancy.context import TenantContext
 
 
 def build_progress(targets: list[CampaignTarget]) -> CampaignProgress:
@@ -81,7 +82,7 @@ class CampaignService:
 
     async def list(
         self,
-        user_id: uuid.UUID,
+        ctx: TenantContext,
         *,
         status: CampaignStatus | None = None,
         scheduled_from: datetime | None = None,
@@ -90,7 +91,7 @@ class CampaignService:
         page_size: int = 20,
     ) -> CampaignPage:
         items, total = await self.campaigns.list(
-            user_id,
+            ctx.tenant_id,
             status=status,
             scheduled_from=scheduled_from,
             scheduled_to=scheduled_to,
@@ -105,19 +106,19 @@ class CampaignService:
             pages=self.campaigns.pages(total, page_size),
         )
 
-    async def get(self, user_id: uuid.UUID, campaign_id: uuid.UUID) -> Campaign:
-        campaign = await self.campaigns.get(user_id, campaign_id)
+    async def get(self, ctx: TenantContext, campaign_id: uuid.UUID) -> Campaign:
+        campaign = await self.campaigns.get(ctx.tenant_id, campaign_id)
         if campaign is None:
             raise NotFoundError("Campaign not found")
         return campaign
 
-    async def get_detail(self, user_id: uuid.UUID, campaign_id: uuid.UUID) -> CampaignDetail:
-        return to_detail(await self.get(user_id, campaign_id))
+    async def get_detail(self, ctx: TenantContext, campaign_id: uuid.UUID) -> CampaignDetail:
+        return to_detail(await self.get(ctx, campaign_id))
 
     async def get_target(
-        self, user_id: uuid.UUID, target_id: uuid.UUID
+        self, ctx: TenantContext, target_id: uuid.UUID
     ) -> tuple[CampaignTarget, Campaign]:
-        row = await self.campaigns.get_target(user_id, target_id)
+        row = await self.campaigns.get_target(ctx.tenant_id, target_id)
         if row is None:
             raise NotFoundError("Target not found")
         return row
@@ -125,13 +126,13 @@ class CampaignService:
     # ---------------------------------------------------------------- commands
 
     async def _load_groups(
-        self, user_id: uuid.UUID, group_ids: list[uuid.UUID]
+        self, ctx: TenantContext, group_ids: list[uuid.UUID]
     ) -> list[FacebookGroup]:
         unique_ids = list(dict.fromkeys(group_ids))
         groups = list(
             await self.db.scalars(
                 select(FacebookGroup).where(
-                    FacebookGroup.user_id == user_id, FacebookGroup.id.in_(unique_ids)
+                    FacebookGroup.tenant_id == ctx.tenant_id, FacebookGroup.id.in_(unique_ids)
                 )
             )
         )
@@ -166,14 +167,14 @@ class CampaignService:
             "captured_at": utcnow().isoformat(),
         }
 
-    async def create(self, user_id: uuid.UUID, data: CampaignCreate) -> CampaignDetail:
-        post = await self.posts.get(user_id, data.post_id)
+    async def create(self, ctx: TenantContext, data: CampaignCreate) -> CampaignDetail:
+        post = await self.posts.get(ctx.tenant_id, data.post_id)
         if post is None:
             raise NotFoundError("Post not found")
         if not post.content.strip() and not post.media:
             raise ValidationError("The post has no text or media to publish")
 
-        groups = await self._load_groups(user_id, data.group_ids)
+        groups = await self._load_groups(ctx, data.group_ids)
         parse_timezone(data.timezone)
         scheduled_at = to_utc(data.scheduled_at, data.timezone)
         if scheduled_at < utcnow() - timedelta(minutes=1):
@@ -182,7 +183,8 @@ class CampaignService:
         campaign_id = uuid.uuid4()
         campaign = Campaign(
             id=campaign_id,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             post_id=post.id,
             name=data.name.strip(),
             scheduled_at=scheduled_at,
@@ -193,6 +195,7 @@ class CampaignService:
         for group in groups:
             campaign.targets.append(
                 CampaignTarget(
+                    tenant_id=ctx.tenant_id,
                     group_id=group.id,
                     status=TargetStatus.SCHEDULED,
                     scheduled_at=scheduled_at,
@@ -208,7 +211,8 @@ class CampaignService:
         self.db.add(campaign)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="campaign",
             entity_id=campaign.id,
             action="campaign.scheduled",
@@ -219,13 +223,13 @@ class CampaignService:
             },
         )
         await self.db.commit()
-        return await self.get_detail(user_id, campaign.id)
+        return await self.get_detail(ctx, campaign.id)
 
     def _recompute_status(self, campaign: Campaign) -> None:
         campaign.status = compute_campaign_status([t.status for t in campaign.targets])
 
-    async def cancel(self, user_id: uuid.UUID, campaign_id: uuid.UUID) -> CampaignDetail:
-        campaign = await self.get(user_id, campaign_id)
+    async def cancel(self, ctx: TenantContext, campaign_id: uuid.UUID) -> CampaignDetail:
+        campaign = await self.get(ctx, campaign_id)
         now = utcnow()
         cancelled = 0
         for target in campaign.targets:
@@ -236,19 +240,20 @@ class CampaignService:
         self._recompute_status(campaign)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="campaign",
             entity_id=campaign.id,
             action="campaign.cancelled",
             metadata={"cancelled_targets": cancelled},
         )
         await self.db.commit()
-        return await self.get_detail(user_id, campaign.id)
+        return await self.get_detail(ctx, campaign.id)
 
     async def reschedule(
-        self, user_id: uuid.UUID, campaign_id: uuid.UUID, data: CampaignReschedule
+        self, ctx: TenantContext, campaign_id: uuid.UUID, data: CampaignReschedule
     ) -> CampaignDetail:
-        campaign = await self.get(user_id, campaign_id)
+        campaign = await self.get(ctx, campaign_id)
         if any(not can_cancel(target.status) for target in campaign.targets):
             raise ConflictError("Campaign already started; only pending targets can be retried")
         tz_name = data.timezone or campaign.timezone
@@ -262,17 +267,18 @@ class CampaignService:
             target.scheduled_at = scheduled_at
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="campaign",
             entity_id=campaign.id,
             action="campaign.rescheduled",
             metadata={"scheduled_at": scheduled_at.isoformat()},
         )
         await self.db.commit()
-        return await self.get_detail(user_id, campaign.id)
+        return await self.get_detail(ctx, campaign.id)
 
-    async def retry_target(self, user_id: uuid.UUID, target_id: uuid.UUID) -> TargetDetail:
-        target, campaign = await self.get_target(user_id, target_id)
+    async def retry_target(self, ctx: TenantContext, target_id: uuid.UUID) -> TargetDetail:
+        target, campaign = await self.get_target(ctx, target_id)
         if not can_retry(target.status):
             if can_resolve(target.status):
                 reason = (
@@ -291,35 +297,37 @@ class CampaignService:
         self._recompute_status(campaign)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="campaign_target",
             entity_id=target.id,
             action="target.retry_requested",
             metadata={"attempts": target.attempt_count},
         )
         await self.db.commit()
-        return await self.target_detail(user_id, target.id)
+        return await self.target_detail(ctx, target.id)
 
-    async def cancel_target(self, user_id: uuid.UUID, target_id: uuid.UUID) -> TargetDetail:
-        target, campaign = await self.get_target(user_id, target_id)
+    async def cancel_target(self, ctx: TenantContext, target_id: uuid.UUID) -> TargetDetail:
+        target, campaign = await self.get_target(ctx, target_id)
         if not can_cancel(target.status):
             raise ConflictError(f"Target in state {target.status.value} cannot be cancelled")
         target.status = TargetStatus.CANCELLED
         self._recompute_status(campaign)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="campaign_target",
             entity_id=target.id,
             action="target.cancelled",
         )
         await self.db.commit()
-        return await self.target_detail(user_id, target.id)
+        return await self.target_detail(ctx, target.id)
 
     async def resolve_target(
-        self, user_id: uuid.UUID, target_id: uuid.UUID, outcome: TargetStatus, note: str | None
+        self, ctx: TenantContext, target_id: uuid.UUID, outcome: TargetStatus, note: str | None
     ) -> TargetDetail:
-        target, campaign = await self.get_target(user_id, target_id)
+        target, campaign = await self.get_target(ctx, target_id)
         if not can_resolve(target.status):
             raise ConflictError(f"Target in state {target.status.value} does not need resolution")
         if outcome not in (TargetStatus.PUBLISHED, TargetStatus.FAILED):
@@ -333,7 +341,8 @@ class CampaignService:
         self._recompute_status(campaign)
         record_activity(
             self.db,
-            user_id=user_id,
+            tenant_id=ctx.tenant_id,
+            user_id=ctx.user_id,
             entity_type="campaign_target",
             entity_id=target.id,
             action="target.resolved",
@@ -344,12 +353,12 @@ class CampaignService:
             },
         )
         await self.db.commit()
-        return await self.target_detail(user_id, target.id)
+        return await self.target_detail(ctx, target.id)
 
     # ---------------------------------------------------------------- details
 
-    async def target_detail(self, user_id: uuid.UUID, target_id: uuid.UUID) -> TargetDetail:
-        target, campaign = await self.get_target(user_id, target_id)
+    async def target_detail(self, ctx: TenantContext, target_id: uuid.UUID) -> TargetDetail:
+        target, campaign = await self.get_target(ctx, target_id)
         base = TargetRead.model_validate(target)
         return TargetDetail(
             **base.model_dump(),
@@ -359,8 +368,8 @@ class CampaignService:
             idempotency_key=target.idempotency_key,
         )
 
-    async def manual_package(self, user_id: uuid.UUID, target_id: uuid.UUID) -> ManualPackage:
-        target, campaign = await self.get_target(user_id, target_id)
+    async def manual_package(self, ctx: TenantContext, target_id: uuid.UUID) -> ManualPackage:
+        target, campaign = await self.get_target(ctx, target_id)
         snapshot = campaign.content_snapshot or {}
         group = target.group_snapshot or {}
         media = [
@@ -390,8 +399,8 @@ class CampaignService:
             ],
         )
 
-    async def calendar(self, user_id: uuid.UUID, start: datetime, end: datetime) -> list[Campaign]:
-        return await self.campaigns.calendar(user_id, start, end)
+    async def calendar(self, ctx: TenantContext, start: datetime, end: datetime) -> list[Campaign]:
+        return await self.campaigns.calendar(ctx.tenant_id, start, end)
 
 
 def campaign_now() -> datetime:

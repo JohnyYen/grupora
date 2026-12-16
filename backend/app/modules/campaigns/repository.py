@@ -18,7 +18,7 @@ class CampaignRepository:
 
     async def list(
         self,
-        user_id: uuid.UUID,
+        tenant_id: uuid.UUID,
         *,
         status: CampaignStatus | None = None,
         scheduled_from: datetime | None = None,
@@ -26,7 +26,7 @@ class CampaignRepository:
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Campaign], int]:
-        conditions = [Campaign.user_id == user_id]
+        conditions = [Campaign.tenant_id == tenant_id]
         if status is not None:
             conditions.append(Campaign.status == status)
         if scheduled_from is not None:
@@ -46,12 +46,12 @@ class CampaignRepository:
         )
         return list(result.unique()), total
 
-    async def calendar(self, user_id: uuid.UUID, start: datetime, end: datetime) -> list[Campaign]:
+    async def calendar(self, tenant_id: uuid.UUID, start: datetime, end: datetime) -> list[Campaign]:
         result = await self.db.scalars(
             select(Campaign)
             .options(joinedload(Campaign.targets))
             .where(
-                Campaign.user_id == user_id,
+                Campaign.tenant_id == tenant_id,
                 Campaign.scheduled_at >= start,
                 Campaign.scheduled_at <= end,
             )
@@ -59,21 +59,21 @@ class CampaignRepository:
         )
         return list(result.unique())
 
-    async def get(self, user_id: uuid.UUID, campaign_id: uuid.UUID) -> Campaign | None:
+    async def get(self, tenant_id: uuid.UUID, campaign_id: uuid.UUID) -> Campaign | None:
         return await self.db.scalar(
             select(Campaign)
             .options(joinedload(Campaign.targets))
-            .where(Campaign.id == campaign_id, Campaign.user_id == user_id)
+            .where(Campaign.id == campaign_id, Campaign.tenant_id == tenant_id)
         )
 
     async def get_target(
-        self, user_id: uuid.UUID, target_id: uuid.UUID
+        self, tenant_id: uuid.UUID, target_id: uuid.UUID
     ) -> tuple[CampaignTarget, Campaign] | None:
         row = (
             await self.db.execute(
                 select(CampaignTarget, Campaign)
                 .join(Campaign, CampaignTarget.campaign_id == Campaign.id)
-                .where(CampaignTarget.id == target_id, Campaign.user_id == user_id)
+                .where(CampaignTarget.id == target_id, Campaign.tenant_id == tenant_id)
             )
         ).first()
         return (row[0], row[1]) if row else None
@@ -125,11 +125,11 @@ class CampaignRepository:
         )
         return list(result)
 
-    async def counts_by_status(self, user_id: uuid.UUID) -> dict[TargetStatus, int]:
+    async def counts_by_status(self, tenant_id: uuid.UUID) -> dict[TargetStatus, int]:
         rows = await self.db.execute(
             select(CampaignTarget.status, func.count())
             .join(Campaign, CampaignTarget.campaign_id == Campaign.id)
-            .where(Campaign.user_id == user_id)
+            .where(Campaign.tenant_id == tenant_id)
             .group_by(CampaignTarget.status)
         )
         return {status: count for status, count in rows}
