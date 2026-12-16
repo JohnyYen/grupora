@@ -1,0 +1,140 @@
+version: 1
+project: "grupora"
+features:
+  - id: "owner-setup-auth"
+    name: "Single-owner setup and JWT authentication"
+    summary: "Creates the one owner account once, then authenticates every request with a JWT bearer token."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/auth/router.py", "frontend/src/app/setup/page.tsx", "frontend/src/app/login/page.tsx", "frontend/src/features/auth/auth-context.tsx"]
+    components: ["AuthService", "frontend auth context"]
+    rules: ["Setup is available only while no owner exists.", "Passwords are hashed, never stored in plain text."]
+    flows: ["Owner fills the setup form and is auto-logged in.", "Sign out clears grupora.token and returns to /login.", "Sign in with email and password restores the session."]
+    verifications: ["backend/tests/integration/test_auth_api.py"]
+
+  - id: "facebook-accounts"
+    name: "Facebook account connections"
+    summary: "Registers Facebook accounts as session (manual assist) or page-token (official API) connections, with encrypted credentials and health checks."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/accounts/router.py", "frontend/src/app/(dashboard)/settings/page.tsx"]
+    components: ["AccountsService", "credential encryption (Fernet)"]
+    rules: ["Access tokens are encrypted at rest and never returned by the API.", "Passwords are never stored."]
+    flows: ["Add account with name and connection type.", "Check connection updates status and checked timestamp.", "Disconnect and delete an account."]
+    verifications: ["backend/tests/integration/test_accounts_api.py"]
+
+  - id: "group-registry"
+    name: "Facebook group and page registry"
+    summary: "Registers publishing destinations with normalized URLs, tags, status and search filters."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/groups/router.py", "frontend/src/app/(dashboard)/groups/page.tsx"]
+    components: ["GroupsService", "group domain normalization"]
+    rules: ["URLs are normalized and tracking parameters removed so a destination cannot be registered twice.", "Inactive groups are not eligible for new publications."]
+    flows: ["Create a group with name, URL, kind, description, tags and notes.", "Search by name or URL and filter by status.", "Deactivate and reactivate a group.", "Delete a group without campaign history."]
+    verifications: ["backend/tests/unit/test_group_domain.py", "backend/tests/integration/test_groups_api.py"]
+
+  - id: "post-authoring"
+    name: "Post authoring and lifecycle"
+    summary: "Writes publications with title, content and images, tracks draft/ready/archived status and duplicates posts."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/content/router.py", "frontend/src/app/(dashboard)/posts/page.tsx"]
+    components: ["ContentService"]
+    rules: ["Approved content is immutable: campaigns snapshot it at scheduling time.", "Images are attached after the draft exists."]
+    flows: ["Create a draft post.", "Edit content and change status to ready or archived.", "Attach and remove images.", "Duplicate a post as a new draft."]
+    verifications: ["backend/tests/integration/test_content_api.py"]
+
+  - id: "media-storage"
+    name: "Local media storage"
+    summary: "Stores uploaded images on local disk after validating binary signature, size limit and SHA-256 checksum."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/infrastructure/storage/", "backend/app/modules/content/router.py"]
+    components: ["local media storage adapter"]
+    rules: ["Only PNG, JPEG, GIF or WEBP are accepted.", "Files above the configured limit are rejected."]
+    flows: ["Upload an image to a post.", "Serve the stored file back byte-identical.", "Serve campaign media through the execution package."]
+    verifications: ["backend/tests/unit/test_media_storage.py"]
+
+  - id: "campaign-scheduling"
+    name: "Campaign scheduling"
+    summary: "Turns one approved post plus selected destinations into a scheduled campaign with an immutable content snapshot."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/campaigns/router.py", "frontend/src/app/(dashboard)/campaigns/page.tsx", "frontend/src/app/(dashboard)/calendar/page.tsx"]
+    components: ["CampaignsService", "campaign domain"]
+    rules: ["One post, many destinations, one scheduled time in the owner's timezone.", "Later post edits never change what gets published."]
+    flows: ["Create a campaign from a post, destination groups and a date/time.", "View campaigns on the calendar.", "Reschedule or cancel a campaign."]
+    verifications: ["backend/tests/unit/test_campaign_domain.py", "backend/tests/integration/test_campaigns_api.py"]
+
+  - id: "execution-monitor"
+    name: "Per-destination execution monitor"
+    summary: "Tracks every campaign target through PENDING, SCHEDULED, PROCESSING, PUBLISHED, FAILED, CANCELLED, REQUIRES_ACTION and UNKNOWN, with attempt history and manual resolution."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/executions/router.py", "frontend/src/app/(dashboard)/executions/page.tsx"]
+    components: ["ExecutionsService", "manual publication package"]
+    rules: ["UNKNOWN is never retried automatically; it must be resolved first.", "Every state change is recorded in the attempt history."]
+    flows: ["Watch a scheduled target become REQUIRES_ACTION under manual assist.", "Open the publication package with the exact approved text and media.", "Mark a target published or failed with a note.", "Retry a failed target or cancel a pending one."]
+    verifications: ["backend/tests/integration/test_engine.py", "backend/tests/integration/test_extra_flows.py"]
+
+  - id: "durable-scheduler"
+    name: "Durable scheduler"
+    summary: "APScheduler is only a tick trigger: the database is the queue, and each target is claimed atomically before an adapter runs."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/infrastructure/scheduler/", "backend/app/modules/scheduler/router.py"]
+    components: ["scheduler runtime", "atomic target claim"]
+    rules: ["Restarts and concurrent workers cannot publish the same target twice.", "Pending work survives restarts.", "A crashed or timed-out execution becomes UNKNOWN after the processing timeout."]
+    flows: ["Tick picks due targets every configured interval.", "Manual tick endpoint processes the queue on demand.", "Startup recovers interrupted work."]
+    verifications: ["backend/tests/integration/test_engine.py"]
+
+  - id: "publisher-adapters"
+    name: "Publisher adapters"
+    summary: "Publishes through the official Graph API to Facebook Pages or prepares content for manual publication to groups."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/infrastructure/publishers/official_graph.py", "backend/app/infrastructure/publishers/manual_assist.py"]
+    components: ["official_graph adapter", "manual_assist adapter"]
+    rules: ["No CAPTCHA bypass or anti-abuse evasion.", "Group publishing uses manual assist because the Graph API no longer supports it.", "Adapters can be enabled or disabled in settings."]
+    flows: ["Page destination with a configured token publishes via Graph API.", "Group destination prepares the package and waits for the owner."]
+    verifications: ["backend/tests/unit/test_official_adapter.py", "backend/tests/integration/test_official_engine.py"]
+
+  - id: "history-and-activity"
+    name: "History, activity log and export"
+    summary: "Shows campaign history and an append-only activity log, with CSV and JSON export."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/history/router.py", "frontend/src/app/(dashboard)/history/page.tsx"]
+    components: ["HistoryService", "activity log"]
+    rules: ["Activity entries record actor, entity and payload of every relevant change."]
+    flows: ["Browse campaign history with per-status filters.", "Read the activity log.", "Export history as CSV or JSON."]
+    verifications: ["verified in the running app (CSV download grupora-history.csv)"]
+
+  - id: "settings-policy"
+    name: "Settings and policies"
+    summary: "Configures timezone, retry policy, notifications, scheduler cadence, adapter toggles and shows scheduler health."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/settings/router.py", "frontend/src/app/(dashboard)/settings/page.tsx"]
+    components: ["SettingsService"]
+    rules: ["Settings are environment-backed but editable from the UI.", "The scheduler status is reported as enabled, running and interval."]
+    flows: ["Change timezone and retry policy and save.", "Enable or disable notifications and adapters.", "Read scheduler status and storage limits."]
+    verifications: ["verified in the running app (timezone persisted via /api/settings)"]
+
+  - id: "overview-dashboard"
+    name: "Overview dashboard"
+    summary: "Aggregates groups, posts, queued targets, published, failed and needs-attention counts, campaign status summary and recent activity."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/overview/router.py", "frontend/src/app/(dashboard)/overview/page.tsx"]
+    components: ["OverviewService"]
+    flows: ["Read KPIs after activity.", "Jump into recent activity entries."]
+    verifications: ["verified in the running app (KPIs reflected the published target)"]
+
+  - id: "frontend-shell"
+    name: "Frontend shell and routing guard"
+    summary: "Next.js App Router dashboard with sidebar navigation, auth guard and shared UI primitives."
+    certainty: "confirmed"
+    entrypoints: ["frontend/src/app/layout.tsx", "frontend/src/components/ui.tsx", "frontend/src/lib/api.ts"]
+    components: ["API client", "UI primitives", "auth guard"]
+    rules: ["Unauthenticated users are redirected to /login.", "All API calls go through one typed client with the bearer token."]
+    flows: ["Navigate between dashboard sections.", "Expired or missing token returns to login."]
+    verifications: ["frontend npm run build"]
+
+  - id: "health"
+    name: "Health endpoint"
+    summary: "Reports service name, version and status for liveness checks."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/main.py"]
+    components: ["FastAPI app"]
+    flows: ["GET /api/health returns {status: ok}."]
+    verifications: ["verified in the running app (GET /api/health -> 200)"]
