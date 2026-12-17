@@ -33,7 +33,7 @@ from app.modules.campaigns.schemas import (
     TargetDetail,
     TargetRead,
 )
-from app.modules.content.models import Post
+from app.modules.content.models import Post, PostStatus
 from app.modules.content.repository import PostRepository
 from app.modules.groups.domain import GroupStatus
 from app.modules.groups.models import FacebookGroup
@@ -171,6 +171,8 @@ class CampaignService:
         post = await self.posts.get(ctx.tenant_id, data.post_id)
         if post is None:
             raise NotFoundError("Post not found")
+        if post.status is not PostStatus.READY:
+            raise ValidationError("Only posts marked READY can be scheduled")
         if not post.content.strip() and not post.media:
             raise ValidationError("The post has no text or media to publish")
 
@@ -391,12 +393,20 @@ class CampaignService:
             text=snapshot.get("text", ""),
             media=media,
             prepared_at=utcnow(),
-            instructions=[
-                "Open the group URL with your Facebook session.",
-                "Copy the exact approved text (and download the media).",
-                "Paste and publish it yourself, then mark this target as PUBLISHED.",
-                "If something goes wrong, mark it as FAILED so it can be retried.",
-            ],
+            instructions=(
+                [
+                    "Check the destination before taking any action: this target may already have published.",
+                    "If the post is present, mark this target as PUBLISHED.",
+                    "If it is absent, mark this target as FAILED before retrying.",
+                ]
+                if target.status is TargetStatus.UNKNOWN
+                else [
+                    "Open the group URL with your Facebook session.",
+                    "Copy the exact approved text (and download the media).",
+                    "Paste and publish it yourself, then mark this target as PUBLISHED.",
+                    "If something goes wrong, mark it as FAILED so it can be retried.",
+                ]
+            ),
         )
 
     async def calendar(self, ctx: TenantContext, start: datetime, end: datetime) -> list[Campaign]:

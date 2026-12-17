@@ -154,6 +154,9 @@ async def test_unknown_must_be_resolved_before_retry(
     target = await get_target(client, auth, target_id)
     assert target["status"] == "UNKNOWN"
 
+    package = await client.get(f"/api/executions/targets/{target_id}/package", headers=auth)
+    assert "may already have published" in " ".join(package.json()["instructions"])
+
     retry = await client.post(f"/api/executions/targets/{target_id}/retry", headers=auth)
     assert retry.status_code == 409
     assert "resolve" in retry.json()["detail"].lower()
