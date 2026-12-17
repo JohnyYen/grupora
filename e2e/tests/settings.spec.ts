@@ -24,6 +24,7 @@ test("adds a session account, checks it and deletes it", async ({ page }) => {
   const accountName = unique("E2E Session");
 
   await page.goto("/settings");
+  await page.getByText("Advanced: add an account manually").click();
   await page.getByLabel("Account name").fill(accountName);
   await page.getByLabel("Connection type").selectOption("SESSION");
   await page.getByRole("button", { name: "Add account" }).click();
