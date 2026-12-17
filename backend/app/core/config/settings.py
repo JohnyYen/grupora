@@ -41,7 +41,11 @@ class Settings(BaseSettings):
     default_max_attempts: int = 3
     retry_backoff_seconds: int = 60
 
-    facebook_graph_url: str = "https://graph.facebook.com/v21.0"
+    facebook_graph_url: str = "https://graph.facebook.com/v27.0"
+    facebook_app_id: str = ""
+    facebook_app_secret: str = ""
+    facebook_oauth_redirect_uri: str = ""
+    frontend_settings_url: str = "http://localhost:3000/settings"
 
     # SaaS / multi-tenancy
     deployment_mode: Literal["self_hosted", "saas"] = "self_hosted"

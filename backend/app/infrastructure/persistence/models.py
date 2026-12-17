@@ -1,6 +1,6 @@
 """Import every ORM model so Base.metadata is complete for Alembic and tests."""
 
-from app.modules.accounts.models import FacebookAccount  # noqa: F401
+from app.modules.accounts.models import FacebookAccount, FacebookOAuthSession  # noqa: F401
 from app.modules.auth.models import User  # noqa: F401
 from app.modules.billing.models import BillingEvent, Plan, Subscription  # noqa: F401
 from app.modules.campaigns.models import Campaign, CampaignTarget  # noqa: F401
