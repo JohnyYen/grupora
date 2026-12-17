@@ -31,6 +31,8 @@ The fast tier is the default for tight edit/test loops. The full tier is used be
 
 The frontend uses the Next.js core-web-vitals and TypeScript presets. The `react-hooks/set-state-in-effect` and `react-hooks/refs` rules are temporarily disabled because the existing async-data synchronization and latest-callback-ref patterns produce 11 diagnostics across the UI. Re-enable them when those patterns can be refactored separately; do not broaden the exclusions.
 
+Ruff format skips only `backend/app/modules/onboarding/router.py`, which arrived from the concurrently merged onboarding change with one formatter-only difference. This branch does not rewrite that feature file; revisit the narrow exclusion when its owner can include the format-only cleanup.
+
 ## Running checks
 
 Install dependencies once:
