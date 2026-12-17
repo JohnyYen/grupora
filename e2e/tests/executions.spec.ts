@@ -38,6 +38,8 @@ test("follows a target to requires action and resolves it as published", async (
 
   await dialog.getByLabel("Resolution note").fill("Published manually in the e2e suite.");
   await dialog.getByRole("button", { name: "Mark published" }).click();
+  const confirmation = page.getByRole("dialog", { name: "Confirm published outcome" });
+  await confirmation.getByRole("button", { name: "Confirm published" }).click();
   await expect(dialog).toBeHidden();
 
   await page.locator("select").first().selectOption("PUBLISHED");
