@@ -46,7 +46,9 @@ class CampaignRepository:
         )
         return list(result.unique()), total
 
-    async def calendar(self, tenant_id: uuid.UUID, start: datetime, end: datetime) -> list[Campaign]:
+    async def calendar(
+        self, tenant_id: uuid.UUID, start: datetime, end: datetime
+    ) -> list[Campaign]:
         result = await self.db.scalars(
             select(Campaign)
             .options(joinedload(Campaign.targets))

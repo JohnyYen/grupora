@@ -63,9 +63,7 @@ class AuthService:
             display_name=data.display_name,
         )
         await self.users.add(user)
-        tenant, _membership = await self.tenancy.create_owner_tenant(
-            user, data.organization_name
-        )
+        tenant, _membership = await self.tenancy.create_owner_tenant(user, data.organization_name)
         await self.billing.ensure_trial(tenant.id)
         await self.db.commit()
         await self.db.refresh(user)

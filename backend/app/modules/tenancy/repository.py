@@ -21,9 +21,7 @@ class TenancyRepository:
             .limit(1)
         )
 
-    async def membership(
-        self, user_id: uuid.UUID, tenant_id: uuid.UUID
-    ) -> Membership | None:
+    async def membership(self, user_id: uuid.UUID, tenant_id: uuid.UUID) -> Membership | None:
         return await self.db.scalar(
             select(Membership).where(
                 Membership.user_id == user_id, Membership.tenant_id == tenant_id
@@ -33,9 +31,7 @@ class TenancyRepository:
     async def tenant(self, tenant_id: uuid.UUID) -> Tenant | None:
         return await self.db.get(Tenant, tenant_id)
 
-    async def memberships_for_tenant(
-        self, tenant_id: uuid.UUID
-    ) -> list[tuple[Membership, User]]:
+    async def memberships_for_tenant(self, tenant_id: uuid.UUID) -> list[tuple[Membership, User]]:
         rows = await self.db.execute(
             select(Membership, User)
             .join(User, Membership.user_id == User.id)
@@ -49,9 +45,9 @@ class TenancyRepository:
 
         return (
             await self.db.scalar(
-                select(func.count()).select_from(Membership).where(
-                    Membership.tenant_id == tenant_id
-                )
+                select(func.count())
+                .select_from(Membership)
+                .where(Membership.tenant_id == tenant_id)
             )
             or 0
         )

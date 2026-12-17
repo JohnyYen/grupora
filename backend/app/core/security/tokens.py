@@ -11,9 +11,7 @@ from app.core.config.settings import settings
 ALGORITHM = "HS256"
 
 
-def create_access_token(
-    subject: str, *, tenant_id: str | None = None
-) -> tuple[str, datetime]:
+def create_access_token(subject: str, *, tenant_id: str | None = None) -> tuple[str, datetime]:
     now = datetime.now(UTC)
     expires_at = now + timedelta(minutes=settings.access_token_expire_minutes)
     payload: dict[str, Any] = {

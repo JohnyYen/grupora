@@ -14,9 +14,7 @@ class AppSetting(UUIDPrimaryKeyMixin, Base):
     """Per-user key/value configuration stored as JSON."""
 
     __tablename__ = "app_settings"
-    __table_args__ = (
-        UniqueConstraint("tenant_id", "key", name="uq_app_settings_tenant_key"),
-    )
+    __table_args__ = (UniqueConstraint("tenant_id", "key", name="uq_app_settings_tenant_key"),)
 
     tenant_id: Mapped[uuid.UUID] = mapped_column(
         ForeignKey("tenants.id", ondelete="CASCADE"), index=True
@@ -26,6 +24,4 @@ class AppSetting(UUIDPrimaryKeyMixin, Base):
     )
     key: Mapped[str] = mapped_column(String(64))
     value: Mapped[Any] = mapped_column(JSON)
-    updated_at: Mapped[datetime] = mapped_column(
-        UTCDateTime(), default=utcnow, onupdate=utcnow
-    )
+    updated_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow, onupdate=utcnow)

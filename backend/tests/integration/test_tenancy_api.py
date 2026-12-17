@@ -19,9 +19,7 @@ async def _setup(client: AsyncClient, email: str = "owner@example.com") -> dict[
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
-async def _register(
-    client: AsyncClient, email: str, organization: str = "Acme"
-) -> dict[str, str]:
+async def _register(client: AsyncClient, email: str, organization: str = "Acme") -> dict[str, str]:
     response = await client.post(
         "/api/auth/register",
         json={
@@ -84,9 +82,7 @@ async def test_registration_is_disabled_in_self_hosted_mode(
     assert response.status_code == 403
 
 
-async def test_saas_tenants_are_isolated_across_entities(
-    client: AsyncClient, monkeypatch
-) -> None:
+async def test_saas_tenants_are_isolated_across_entities(client: AsyncClient, monkeypatch) -> None:
     monkeypatch.setattr(settings, "deployment_mode", "saas")
     tenant_a = await _setup(client, "a@example.com")
     tenant_b = await _register(client, "b@example.com")

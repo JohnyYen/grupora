@@ -62,7 +62,9 @@ async def calendar(
 
 
 @router.post("", response_model=CampaignDetail, status_code=201)
-async def create_campaign(data: CampaignCreate, ctx: CurrentTenant, db: DbSession) -> CampaignDetail:
+async def create_campaign(
+    data: CampaignCreate, ctx: CurrentTenant, db: DbSession
+) -> CampaignDetail:
     return await CampaignService(db).create(ctx, data)
 
 

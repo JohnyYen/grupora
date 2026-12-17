@@ -113,9 +113,7 @@ class BillingGateway(ABC):
     ) -> CheckoutSession: ...
 
     @abstractmethod
-    async def create_portal_session(
-        self, *, customer_id: str | None, return_url: str
-    ) -> str: ...
+    async def create_portal_session(self, *, customer_id: str | None, return_url: str) -> str: ...
 
     async def cancel_subscription(self, provider_subscription_id: str) -> None:
         return None
@@ -150,9 +148,7 @@ class MockBillingGateway(BillingGateway):
         url = f"{success_url}{separator}mock_checkout=1&session_id={session_id}&plan={plan.code}"
         return CheckoutSession(provider=self.name, session_id=session_id, url=url)
 
-    async def create_portal_session(
-        self, *, customer_id: str | None, return_url: str
-    ) -> str:
+    async def create_portal_session(self, *, customer_id: str | None, return_url: str) -> str:
         return return_url
 
 
@@ -216,11 +212,11 @@ class StripeBillingGateway(BillingGateway):
                 "subscription_data[metadata][plan_code]": plan.code,
             },
         )
-        return CheckoutSession(provider=self.name, session_id=str(payload["id"]), url=payload["url"])
+        return CheckoutSession(
+            provider=self.name, session_id=str(payload["id"]), url=payload["url"]
+        )
 
-    async def create_portal_session(
-        self, *, customer_id: str | None, return_url: str
-    ) -> str:
+    async def create_portal_session(self, *, customer_id: str | None, return_url: str) -> str:
         if not customer_id:
             raise BillingError("This tenant has no Stripe customer yet")
         payload = await self._post(
