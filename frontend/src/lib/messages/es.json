@@ -428,5 +428,19 @@
   "executed": "ejecutado",
   "recovered as unknown": "recuperado como desconocido",
   "retry requested": "reintento solicitado",
-  "Invalid email or password": "El correo o la contraseña no son válidos"
+  "Invalid email or password": "El correo o la contraseña no son válidos",
+  "Show campaign guide": "Mostrar guía de campañas",
+  "Could not load the saved guide status. The guide is shown by default.": "No se pudo cargar el estado guardado de la guía. Se mostrará de forma predeterminada.",
+  "Could not save dismissal. The guide remains available.": "No se pudo guardar el cierre. La guía seguirá disponible.",
+  "Connect with Facebook": "Conectar con Facebook",
+  "Loading available Pages…": "Cargando páginas disponibles…",
+  "Facebook authorization was declined. You can try again.": "Se rechazó la autorización de Facebook. Puedes intentarlo de nuevo.",
+  "The Facebook connection expired or could not be verified. Start again.": "La conexión con Facebook venció o no se pudo verificar. Inicia el proceso de nuevo.",
+  "No Pages were returned. Confirm this account has Pages and the requested permissions.": "No se encontraron páginas. Confirma que esta cuenta tenga páginas y los permisos solicitados.",
+  "Facebook could not complete the connection. Check the requested permissions and try again.": "Facebook no pudo completar la conexión. Revisa los permisos solicitados e inténtalo de nuevo.",
+  "Facebook could not complete the connection. Try again.": "Facebook no pudo completar la conexión. Inténtalo de nuevo.",
+  "Facebook authorized. Choose the Page Grupora should connect.": "Facebook autorizó la conexión. Elige la página que Grupora debe conectar.",
+  "Facebook Page connected.": "Página de Facebook conectada.",
+  "Advanced: add an account manually": "Avanzado: agregar una cuenta manualmente",
+  "Connect selected Page": "Conectar la página seleccionada"
 }

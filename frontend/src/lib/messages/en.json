@@ -428,5 +428,19 @@
   "executed": "executed",
   "recovered as unknown": "recovered as unknown",
   "retry requested": "retry requested",
-  "Invalid email or password": "Invalid email or password"
+  "Invalid email or password": "Invalid email or password",
+  "Show campaign guide": "Show campaign guide",
+  "Could not load the saved guide status. The guide is shown by default.": "Could not load the saved guide status. The guide is shown by default.",
+  "Could not save dismissal. The guide remains available.": "Could not save dismissal. The guide remains available.",
+  "Connect with Facebook": "Connect with Facebook",
+  "Loading available Pages…": "Loading available Pages…",
+  "Facebook authorization was declined. You can try again.": "Facebook authorization was declined. You can try again.",
+  "The Facebook connection expired or could not be verified. Start again.": "The Facebook connection expired or could not be verified. Start again.",
+  "No Pages were returned. Confirm this account has Pages and the requested permissions.": "No Pages were returned. Confirm this account has Pages and the requested permissions.",
+  "Facebook could not complete the connection. Check the requested permissions and try again.": "Facebook could not complete the connection. Check the requested permissions and try again.",
+  "Facebook could not complete the connection. Try again.": "Facebook could not complete the connection. Try again.",
+  "Facebook authorized. Choose the Page Grupora should connect.": "Facebook authorized. Choose the Page Grupora should connect.",
+  "Facebook Page connected.": "Facebook Page connected.",
+  "Advanced: add an account manually": "Advanced: add an account manually",
+  "Connect selected Page": "Connect selected Page"
 }

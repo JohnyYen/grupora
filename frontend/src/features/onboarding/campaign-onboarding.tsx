@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { Button, Card, Modal } from "@/components/ui";
+import { Button, Card, ErrorBox, Modal } from "@/components/ui";
 import { useI18n } from "@/features/i18n/i18n-context";
 
 function GuideSteps() {
@@ -60,9 +60,11 @@ function GuideSteps() {
 }
 
 export function CampaignOnboardingCard({
+  error,
   onDismiss,
   onCreate,
 }: {
+  error?: string | null;
   onDismiss: () => void;
   onCreate: () => void;
 }) {
@@ -78,6 +80,7 @@ export function CampaignOnboardingCard({
           ✕
         </button>
       </div>
+      {error ? <ErrorBox message={error} /> : null}
       <GuideSteps />
       <div className="onboarding-foot">
         <Button variant="ghost" small onClick={onDismiss}>

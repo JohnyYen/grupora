@@ -3,14 +3,14 @@ import { expect, test } from "@playwright/test";
 import {
   apiToken,
   seedGroup,
-  seedPost,
+  seedReadyPost,
 } from "../helpers/api";
 import { nowAsDateTimeLocal, unique, uniqueGroupUrl } from "../helpers/app";
 
 test("schedules a campaign for a post and one destination group", async ({ page, request }) => {
   const token = await apiToken(request);
   const group = await seedGroup(request, token, unique("Campaign Group"), uniqueGroupUrl());
-  const post = await seedPost(request, token, unique("Campaign Post"), "Campaign body text.");
+  const post = await seedReadyPost(request, token, unique("Campaign Post"), "Campaign body text.");
   const name = unique("E2E Campaign");
 
   await page.goto("/campaigns");
@@ -30,7 +30,7 @@ test("schedules a campaign for a post and one destination group", async ({ page,
 
   await dialog.getByRole("button", { name: "Review schedule" }).click();
   await expect(
-    dialog.getByText("Review the exact approved content and destinations. Scheduling creates an immutable snapshot.")
+    dialog.getByText("Review the exact approved content and destinations.")
   ).toBeVisible();
   await dialog.getByRole("button", { name: "Confirm schedule" }).click();
   await expect(dialog).toBeHidden();

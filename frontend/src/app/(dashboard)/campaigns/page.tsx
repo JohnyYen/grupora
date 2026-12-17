@@ -108,19 +108,11 @@ export default function CampaignsPage() {
   );
 
   const {
-    ready: onboardingReady,
     hidden: onboardingHidden,
-    status: onboardingStatus,
+    error: onboardingError,
     dismiss: dismissOnboarding,
-    complete: completeOnboarding,
   } = useCampaignOnboarding();
   const [guideOpen, setGuideOpen] = useState(false);
-
-  // Anyone who already ran the flow does not need the getting-started guide.
-  useEffect(() => {
-    if (!onboardingReady || onboardingStatus !== null) return;
-    if (data && data.items.length > 0) completeOnboarding();
-  }, [onboardingReady, onboardingStatus, data, completeOnboarding]);
 
   const [builderOpen, setBuilderOpen] = useState(false);
   const [builderStep, setBuilderStep] = useState<"details" | "review">("details");
@@ -224,7 +216,6 @@ export default function CampaignsPage() {
       setSelectedGroups({});
       setBuilderStep("details");
       setNotice({ tone: "success", message: t("Campaign scheduled.") });
-      completeOnboarding();
       await reload();
     } catch (err) {
       setBuilderError(errorMessage(err));
@@ -312,7 +303,7 @@ export default function CampaignsPage() {
         actions={
           <>
             <Button variant="ghost" onClick={() => setGuideOpen(true)}>
-              How it works
+              {t("Show campaign guide")}
             </Button>
             <Button onClick={openBuilder}>New campaign</Button>
           </>
@@ -321,7 +312,8 @@ export default function CampaignsPage() {
 
       {onboardingHidden ? null : (
         <CampaignOnboardingCard
-          onDismiss={dismissOnboarding}
+          error={onboardingError}
+          onDismiss={() => void dismissOnboarding()}
           onCreate={openBuilder}
         />
       )}
@@ -378,7 +370,7 @@ export default function CampaignsPage() {
                 <div className="row gap wrap" style={{ justifyContent: "center" }}>
                   <Button onClick={openBuilder}>Create a campaign</Button>
                   <Button variant="secondary" onClick={() => setGuideOpen(true)}>
-                    How it works
+                    Show campaign guide
                   </Button>
                 </div>
               }

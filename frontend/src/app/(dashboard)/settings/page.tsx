@@ -34,6 +34,27 @@ interface AccountNotice {
   message: string;
 }
 
+interface FacebookPageOption {
+  id: string;
+  name: string;
+}
+
+const FACEBOOK_OAUTH_MESSAGES: Record<string, AccountNotice> = {
+  denied: { tone: "error", message: "Facebook authorization was declined. You can try again." },
+  invalid_state: {
+    tone: "error",
+    message: "The Facebook connection expired or could not be verified. Start again.",
+  },
+  no_pages: {
+    tone: "error",
+    message: "No Pages were returned. Confirm this account has Pages and the requested permissions.",
+  },
+  provider_error: {
+    tone: "error",
+    message: "Facebook could not complete the connection. Check the requested permissions and try again.",
+  },
+};
+
 function AccountsCard() {
   const { locale, t } = useI18n();
   const { data, error, loading, reload } = useApi(() => api<Account[]>("/accounts"), []);
@@ -45,6 +66,83 @@ function AccountsCard() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<AccountBusy | null>(null);
   const [notice, setNotice] = useState<AccountNotice | null>(null);
+  const [oauthBusy, setOauthBusy] = useState(false);
+  const [oauthLoading, setOauthLoading] = useState(false);
+  const [pendingSessionId, setPendingSessionId] = useState<string | null>(null);
+  const [availablePages, setAvailablePages] = useState<FacebookPageOption[]>([]);
+  const [selectedPageId, setSelectedPageId] = useState("");
+  const [connectingPage, setConnectingPage] = useState(false);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const result = url.searchParams.get("facebook_oauth");
+    if (!result) return;
+
+    url.searchParams.delete("facebook_oauth");
+    window.history.replaceState({}, "", `${url.pathname}${url.search}${url.hash}`);
+
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(result)) {
+      setNotice(FACEBOOK_OAUTH_MESSAGES[result] ?? {
+        tone: "error",
+        message: "Facebook could not complete the connection. Try again.",
+      });
+      return;
+    }
+
+    setOauthLoading(true);
+    void api<FacebookPageOption[]>(`/accounts/facebook/oauth/sessions/${encodeURIComponent(result)}/pages`)
+      .then((pages) => {
+        if (pages.length === 0) {
+          setNotice(FACEBOOK_OAUTH_MESSAGES.no_pages);
+          return;
+        }
+        setPendingSessionId(result);
+        setAvailablePages(pages);
+        setSelectedPageId(pages[0].id);
+        setNotice({
+          tone: "success",
+          message: "Facebook authorized. Choose the Page Grupora should connect.",
+        });
+      })
+      .catch((err) => setNotice({ tone: "error", message: errorMessage(err) }))
+      .finally(() => setOauthLoading(false));
+  }, []);
+
+  async function connectWithFacebook() {
+    setOauthBusy(true);
+    setNotice(null);
+    try {
+      const result = await api<{ authorization_url: string }>(
+        "/accounts/facebook/oauth/authorize",
+        { method: "POST" }
+      );
+      window.location.assign(result.authorization_url);
+    } catch (err) {
+      setNotice({ tone: "error", message: errorMessage(err) });
+      setOauthBusy(false);
+    }
+  }
+
+  async function connectSelectedPage() {
+    if (!pendingSessionId || !selectedPageId) return;
+    setConnectingPage(true);
+    setNotice(null);
+    try {
+      await api<Account>(
+        `/accounts/facebook/oauth/sessions/${encodeURIComponent(pendingSessionId)}/connect`,
+        { method: "POST", json: { page_id: selectedPageId } }
+      );
+      setPendingSessionId(null);
+      setAvailablePages([]);
+      setSelectedPageId("");
+      setNotice({ tone: "success", message: "Facebook Page connected." });
+      await reload();
+    } catch (err) {
+      setNotice({ tone: "error", message: errorMessage(err) });
+    } finally {
+      setConnectingPage(false);
+    }
+  }
 
   async function onCreate(event: FormEvent) {
     event.preventDefault();
@@ -129,11 +227,39 @@ function AccountsCard() {
       <p className="muted" style={{ marginBottom: 14, fontSize: "0.86rem" }}>
         Tokens are encrypted at rest and never returned by the API. Passwords are never stored.
       </p>
+      <div className="row gap" style={{ marginBottom: 14 }}>
+        <Button onClick={connectWithFacebook} loading={oauthBusy} disabled={oauthLoading || Boolean(pendingSessionId)}>
+          {t("Connect with Facebook")}
+        </Button>
+        {oauthLoading ? <Spinner label={t("Loading available Pages…")} /> : null}
+      </div>
       {error ? <ErrorBox message={error} /> : null}
       {notice ? (
         <Notice tone={notice.tone} onClose={() => setNotice(null)}>
           {notice.message}
         </Notice>
+      ) : null}
+      {pendingSessionId && availablePages.length > 0 ? (
+        <div className="form-grid" style={{ marginBottom: 18 }}>
+          <Field label="Facebook Page">
+            <Select value={selectedPageId} onChange={(event) => setSelectedPageId(event.target.value)}>
+              {availablePages.map((page) => (
+                <option key={page.id} value={page.id}>
+                  {page.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          <div>
+            <Button
+              onClick={connectSelectedPage}
+              loading={connectingPage}
+              disabled={!selectedPageId || connectingPage}
+            >
+              {t("Connect selected Page")}
+            </Button>
+          </div>
+        </div>
       ) : null}
       {loading && !data ? (
         <Spinner label="Loading accounts…" />
@@ -206,38 +332,41 @@ function AccountsCard() {
         </div>
       )}
 
-      <form className="form-grid" onSubmit={onCreate} style={{ marginTop: 18 }}>
-        <div className="form-grid-2">
-          <Field label="Account name">
-            <Input required value={name} onChange={(event) => setName(event.target.value)} />
-          </Field>
-          <Field label="Connection type">
-            <Select value={type} onChange={(event) => setType(event.target.value as ConnectionType)}>
-              <option value="SESSION">{t("Session (manual assist)")}</option>
-              <option value="PAGE_TOKEN">{t("Page access token (official API)")}</option>
-            </Select>
-          </Field>
-        </div>
-        <div className="form-grid-2">
-          <Field label="Access token" hint="Optional. Stored encrypted.">
-            <Input
-              type="password"
-              value={token}
-              onChange={(event) => setToken(event.target.value)}
-              autoComplete="off"
-            />
-          </Field>
-          <Field label="Page / account ID" hint="Used by the official Graph adapter.">
-            <Input value={externalId} onChange={(event) => setExternalId(event.target.value)} />
-          </Field>
-        </div>
-        {formError ? <ErrorBox message={formError} /> : null}
-        <div>
-          <Button type="submit" loading={creating}>
-            Add account
-          </Button>
-        </div>
-      </form>
+      <details style={{ marginTop: 18 }}>
+        <summary>{t("Advanced: add an account manually")}</summary>
+        <form className="form-grid" onSubmit={onCreate} style={{ marginTop: 14 }}>
+          <div className="form-grid-2">
+            <Field label="Account name">
+              <Input required value={name} onChange={(event) => setName(event.target.value)} />
+            </Field>
+            <Field label="Connection type">
+              <Select value={type} onChange={(event) => setType(event.target.value as ConnectionType)}>
+                <option value="SESSION">{t("Session (manual assist)")}</option>
+                <option value="PAGE_TOKEN">{t("Page access token (official API)")}</option>
+              </Select>
+            </Field>
+          </div>
+          <div className="form-grid-2">
+            <Field label="Access token" hint="Optional. Stored encrypted.">
+              <Input
+                type="password"
+                value={token}
+                onChange={(event) => setToken(event.target.value)}
+                autoComplete="off"
+              />
+            </Field>
+            <Field label="Page / account ID" hint="Used by the official Graph adapter.">
+              <Input value={externalId} onChange={(event) => setExternalId(event.target.value)} />
+            </Field>
+          </div>
+          {formError ? <ErrorBox message={formError} /> : null}
+          <div>
+            <Button type="submit" loading={creating}>
+              {t("Add account")}
+            </Button>
+          </div>
+        </form>
+      </details>
     </Card>
   );
 }

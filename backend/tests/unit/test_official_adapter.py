@@ -77,7 +77,21 @@ async def test_graph_400_is_permanent_failure(monkeypatch: pytest.MonkeyPatch) -
     result = await OfficialGraphAdapter().publish(_request())
     assert result.outcome is PublishOutcome.FAILED
     assert result.retryable is False
-    assert "Invalid parameter" in result.message
+    assert result.message == "Facebook Graph API returned HTTP 400"
+
+
+async def test_graph_error_never_echoes_a_token(monkeypatch: pytest.MonkeyPatch) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            400,
+            json={"error": {"code": 190, "message": "Rejected secret-token-value"}},
+        )
+
+    _install_transport(monkeypatch, handler)
+    result = await OfficialGraphAdapter().publish(_request())
+    assert result.outcome is PublishOutcome.FAILED
+    assert "expired or invalid" in result.message
+    assert "secret-token-value" not in result.message
 
 
 async def test_timeout_is_unknown(monkeypatch: pytest.MonkeyPatch) -> None:
