@@ -39,3 +39,16 @@ class ConnectionCheckResponse(BaseModel):
     status: ConnectionStatus
     message: str
     checked_at: datetime
+
+
+class FacebookOAuthAuthorizeResponse(BaseModel):
+    authorization_url: str
+
+
+class FacebookOAuthPageRead(BaseModel):
+    id: str
+    name: str
+
+
+class FacebookOAuthConnectRequest(BaseModel):
+    page_id: str = Field(min_length=1, max_length=255)

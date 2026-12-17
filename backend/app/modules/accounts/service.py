@@ -134,11 +134,19 @@ class AccountService:
                         account.external_account_id = str(payload["id"])
                 else:
                     status = ConnectionStatus.UNAVAILABLE
-                    error = response.json().get("error", {})
-                    message = error.get("message", f"Graph API returned {response.status_code}.")
-            except httpx.HTTPError as exc:
+                    try:
+                        error = response.json().get("error", {})
+                    except (ValueError, AttributeError):
+                        error = {}
+                    if str(error.get("code")) == "190":
+                        message = (
+                            "The Facebook access token is expired or invalid. Reconnect this Page."
+                        )
+                    else:
+                        message = f"Facebook could not verify this connection (HTTP {response.status_code})."
+            except httpx.HTTPError:
                 status = ConnectionStatus.UNAVAILABLE
-                message = f"Could not reach the Graph API: {exc}"
+                message = "Could not reach the Facebook Graph API. Please try again."
 
         account.connection_status = status
         account.last_checked_at = now

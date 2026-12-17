@@ -40,3 +40,66 @@ test("adds a session account, checks it and deletes it", async ({ page }) => {
   await row.getByRole("button", { name: "Delete" }).click();
   await expect(row).toBeHidden();
 });
+
+test("starts Facebook OAuth without exposing provider credentials", async ({ page }) => {
+  const authorizationUrl =
+    "https://www.facebook.com/v27.0/dialog/oauth?client_id=public-app-id&redirect_uri=https%3A%2F%2Fapi.example.test%2Fcallback&response_type=code&scope=pages_show_list%2Cpages_read_engagement%2Cpages_manage_posts&state=one-time-state";
+  await page.route(/\/accounts\/facebook\/oauth\/authorize$/, async (route) => {
+    expect(route.request().method()).toBe("POST");
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ authorization_url: authorizationUrl }),
+    });
+  });
+  await page.route("https://www.facebook.com/**", async (route) => {
+    await route.fulfill({ status: 200, contentType: "text/html", body: "Facebook Login mock" });
+  });
+
+  await page.goto("/settings");
+  await page.getByRole("button", { name: "Connect with Facebook" }).click();
+  await expect(page).toHaveURL(/facebook\.com\/v27\.0\/dialog\/oauth/);
+  await expect(page).not.toHaveURL(/app-secret|access_token/);
+});
+
+test("chooses one Page from multiple OAuth results", async ({ page }) => {
+  const sessionId = "123e4567-e89b-42d3-a456-426614174000";
+  let selectedPageId: string | undefined;
+  await page.route(new RegExp(`/accounts/facebook/oauth/sessions/${sessionId}/pages$`), async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify([
+        { id: "page-1", name: "First Page" },
+        { id: "page-2", name: "Second Page" },
+      ]),
+    });
+  });
+  await page.route(
+    new RegExp(`/accounts/facebook/oauth/sessions/${sessionId}/connect$`),
+    async (route) => {
+      selectedPageId = route.request().postDataJSON().page_id as string;
+      await route.fulfill({
+        status: 201,
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: "account-1",
+          account_name: "Second Page",
+          connection_status: "CONNECTED",
+          connection_type: "PAGE_TOKEN",
+          external_account_id: "page-2",
+          last_checked_at: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }),
+      });
+    }
+  );
+
+  await page.goto(`/settings?facebook_oauth=${sessionId}`);
+  await expect(page.getByLabel("Facebook Page")).toBeVisible();
+  await page.getByLabel("Facebook Page").selectOption("page-2");
+  await page.getByRole("button", { name: "Connect selected Page" }).click();
+  await expect(page.getByText("Facebook Page connected.")).toBeVisible();
+  expect(selectedPageId).toBe("page-2");
+});
