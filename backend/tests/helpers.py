@@ -56,6 +56,9 @@ async def create_campaign(
     scheduled_at: datetime | None = None,
 ) -> dict:
     scheduled_at = scheduled_at or (utcnow() + timedelta(hours=1))
+    await client.patch(
+        f"/api/posts/{post_id}", json={"status": "READY"}, headers=auth
+    )
     response = await client.post(
         "/api/campaigns",
         json={

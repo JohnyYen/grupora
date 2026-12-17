@@ -26,6 +26,7 @@ async def test_campaign_rejects_inactive_group_and_empty_post(
 ) -> None:
     group = await create_group(client, auth)
     post = await create_post(client, auth)
+    await client.patch(f"/api/posts/{post['id']}", json={"status": "READY"}, headers=auth)
     await client.post(f"/api/groups/{group['id']}/deactivate", headers=auth)
 
     response = await client.post(
@@ -42,6 +43,7 @@ async def test_campaign_rejects_inactive_group_and_empty_post(
     assert response.status_code == 422
 
     empty = await create_post(client, auth, text="")
+    await client.patch(f"/api/posts/{empty['id']}", json={"status": "READY"}, headers=auth)
     group2 = await create_group(client, auth)
     response = await client.post(
         "/api/campaigns",
@@ -57,9 +59,28 @@ async def test_campaign_rejects_inactive_group_and_empty_post(
     assert response.status_code == 422
 
 
+async def test_campaign_rejects_draft_post(client: AsyncClient, auth: dict[str, str]) -> None:
+    group = await create_group(client, auth)
+    post = await create_post(client, auth)
+    response = await client.post(
+        "/api/campaigns",
+        json={
+            "name": "Draft post",
+            "post_id": post["id"],
+            "group_ids": [group["id"]],
+            "scheduled_at": (utcnow() + timedelta(hours=1)).isoformat(),
+            "timezone": "UTC",
+        },
+        headers=auth,
+    )
+    assert response.status_code == 422
+    assert "READY" in response.json()["detail"]
+
+
 async def test_campaign_rejects_past_schedule(client: AsyncClient, auth: dict[str, str]) -> None:
     group = await create_group(client, auth)
     post = await create_post(client, auth)
+    await client.patch(f"/api/posts/{post['id']}", json={"status": "READY"}, headers=auth)
     response = await client.post(
         "/api/campaigns",
         json={
