@@ -4,10 +4,15 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, Text
+from sqlalchemy import Enum, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+from app.core.database.base import (
+    Base,
+    TimestampMixin,
+    UTCDateTime,
+    UUIDPrimaryKeyMixin,
+)
 
 
 class ConnectionStatus(StrEnum):
@@ -42,4 +47,4 @@ class FacebookAccount(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     external_account_id: Mapped[str | None] = mapped_column(String(255), nullable=True)
     access_token_encrypted: Mapped[str | None] = mapped_column(Text, nullable=True)
-    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_checked_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
