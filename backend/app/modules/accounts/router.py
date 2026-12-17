@@ -55,9 +55,7 @@ async def disconnect_account(
 async def check_account(
     account_id: uuid.UUID, ctx: CurrentTenant, db: DbSession
 ) -> ConnectionCheckResponse:
-    status_value, message, checked_at = await AccountService(db).check_connection(
-        ctx, account_id
-    )
+    status_value, message, checked_at = await AccountService(db).check_connection(ctx, account_id)
     return ConnectionCheckResponse(status=status_value, message=message, checked_at=checked_at)
 
 

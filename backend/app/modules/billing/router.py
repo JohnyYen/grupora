@@ -48,7 +48,9 @@ async def create_checkout(
     data: CheckoutRequest, ctx: TenantAdmin, db: DbSession
 ) -> CheckoutResponse:
     session = await BillingService(db).start_checkout(ctx, data.plan_code)
-    return CheckoutResponse(provider=session.provider, session_id=session.session_id, url=session.url)
+    return CheckoutResponse(
+        provider=session.provider, session_id=session.session_id, url=session.url
+    )
 
 
 @router.post("/portal", response_model=PortalResponse)

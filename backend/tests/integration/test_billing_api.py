@@ -50,9 +50,7 @@ async def test_self_hosted_setup_gets_free_active_subscription(
         "scale",
     }
 
-    checkout = await client.post(
-        "/api/billing/checkout", json={"plan_code": "pro"}, headers=auth
-    )
+    checkout = await client.post("/api/billing/checkout", json={"plan_code": "pro"}, headers=auth)
     assert checkout.status_code == 400
 
 

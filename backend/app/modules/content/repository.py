@@ -39,7 +39,9 @@ class PostRepository:
         return list(result.unique()), total
 
     async def get(self, tenant_id: uuid.UUID, post_id: uuid.UUID) -> Post | None:
-        return await self.db.scalar(select(Post).where(Post.id == post_id, Post.tenant_id == tenant_id))
+        return await self.db.scalar(
+            select(Post).where(Post.id == post_id, Post.tenant_id == tenant_id)
+        )
 
     async def get_media(self, post_id: uuid.UUID, media_id: uuid.UUID) -> MediaAsset | None:
         return await self.db.scalar(
