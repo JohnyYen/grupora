@@ -4,7 +4,7 @@ import {
   apiToken,
   seedCampaign,
   seedGroup,
-  seedPost,
+  seedReadyPost,
   waitForTargetStatus,
 } from "../helpers/api";
 import { unique, uniqueGroupUrl } from "../helpers/app";
@@ -12,7 +12,7 @@ import { unique, uniqueGroupUrl } from "../helpers/app";
 test("follows a target to requires action and resolves it as published", async ({ page, request }) => {
   const token = await apiToken(request);
   const group = await seedGroup(request, token, unique("Execution Group"), uniqueGroupUrl());
-  const post = await seedPost(request, token, unique("Execution Post"), "Exact approved text.");
+  const post = await seedReadyPost(request, token, unique("Execution Post"), "Exact approved text.");
   const campaign = await seedCampaign(request, token, unique("Execution Campaign"), post.id, [
     group.id,
   ]);
@@ -38,6 +38,9 @@ test("follows a target to requires action and resolves it as published", async (
 
   await dialog.getByLabel("Resolution note").fill("Published manually in the e2e suite.");
   await dialog.getByRole("button", { name: "Mark published" }).click();
+  await page.getByRole("dialog", { name: "Confirm published outcome" })
+    .getByRole("button", { name: "Confirm published" })
+    .click();
   await expect(dialog).toBeHidden();
 
   await page.locator("select").first().selectOption("PUBLISHED");

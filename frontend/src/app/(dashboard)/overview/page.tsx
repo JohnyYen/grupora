@@ -1,9 +1,17 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
 
 import { StatusBadge } from "@/components/status-badge";
 import {
+  CampaignOnboardingCard,
+  CampaignOnboardingModal,
+} from "@/features/onboarding/campaign-onboarding";
+import { useCampaignOnboarding } from "@/features/onboarding/use-onboarding";
+import {
+  Button,
   Card,
   EmptyState,
   ErrorBox,
@@ -17,6 +25,13 @@ import { useApi } from "@/lib/hooks";
 import type { Overview } from "@/lib/types";
 
 export default function OverviewPage() {
+  const router = useRouter();
+  const [guideOpen, setGuideOpen] = useState(false);
+  const {
+    hidden: onboardingHidden,
+    error: onboardingError,
+    dismiss: dismissOnboarding,
+  } = useCampaignOnboarding();
   const { data, error, loading } = useApi(() => api<Overview>("/overview"), []);
 
   const attention = data
@@ -30,6 +45,9 @@ export default function OverviewPage() {
         subtitle="What is happening across your groups and campaigns."
         actions={
           <>
+            <Button variant="ghost" onClick={() => setGuideOpen(true)}>
+              Show campaign guide
+            </Button>
             <Link className="btn btn-secondary" href="/groups">
               Register group
             </Link>
@@ -39,6 +57,14 @@ export default function OverviewPage() {
           </>
         }
       />
+
+      {onboardingHidden ? null : (
+        <CampaignOnboardingCard
+          error={onboardingError}
+          onDismiss={() => void dismissOnboarding()}
+          onCreate={() => router.push("/campaigns")}
+        />
+      )}
 
       {error ? <ErrorBox message={error} /> : null}
       {loading && !data ? <Spinner label="Loading overview…" /> : null}
@@ -150,6 +176,14 @@ export default function OverviewPage() {
           </Card>
         </>
       ) : null}
+      <CampaignOnboardingModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onCreate={() => {
+          setGuideOpen(false);
+          router.push("/campaigns");
+        }}
+      />
     </div>
   );
 }
