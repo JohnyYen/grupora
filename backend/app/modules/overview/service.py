@@ -25,7 +25,9 @@ from app.modules.overview.schemas import (
 async def build_overview(db: AsyncSession, tenant_id: uuid.UUID) -> OverviewResponse:
     groups_total = (
         await db.scalar(
-            select(func.count()).select_from(FacebookGroup).where(FacebookGroup.tenant_id == tenant_id)
+            select(func.count())
+            .select_from(FacebookGroup)
+            .where(FacebookGroup.tenant_id == tenant_id)
         )
         or 0
     )
@@ -38,7 +40,8 @@ async def build_overview(db: AsyncSession, tenant_id: uuid.UUID) -> OverviewResp
         or 0
     )
     posts_total = (
-        await db.scalar(select(func.count()).select_from(Post).where(Post.tenant_id == tenant_id)) or 0
+        await db.scalar(select(func.count()).select_from(Post).where(Post.tenant_id == tenant_id))
+        or 0
     )
     posts_drafts = (
         await db.scalar(

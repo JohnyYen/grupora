@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -375,6 +375,7 @@ export default function SettingsPage() {
   const { locale, setLocale, t } = useI18n();
   const { data, error, loading, reload } = useApi(() => api<Settings>("/settings"), []);
   const [language, setLanguage] = useState<Locale>(locale);
+  const languageChosen = useRef(false);
   const [timezone, setTimezone] = useState("UTC");
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [backoff, setBackoff] = useState(60);
@@ -393,14 +394,14 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!data) return;
-    setLanguage(data.language ?? locale);
+    if (!languageChosen.current) setLanguage(data.language ?? locale);
     setTimezone(data.timezone);
     setMaxAttempts(data.max_attempts);
     setBackoff(data.retry_backoff_seconds);
     setIntervalSeconds(data.scheduler_interval_seconds);
     setNotifications(data.notifications);
     setAdapterParams(data.adapter_params);
-  }, [data]);
+  }, [data, locale]);
 
   async function onSave(event: FormEvent) {
     event.preventDefault();
@@ -449,6 +450,7 @@ export default function SettingsPage() {
                   value={language}
                   onChange={(event) => {
                     const selected = event.target.value as Locale;
+                    languageChosen.current = true;
                     setLanguage(selected);
                     setLocale(selected);
                   }}

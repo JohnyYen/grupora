@@ -50,16 +50,12 @@ async def test_settings_defaults_validation_and_update(
     assert updated.json()["timezone"] == "America/Argentina/Buenos_Aires"
     assert updated.json()["max_attempts"] == 2
 
-    language = await client.patch(
-        "/api/settings", json={"language": "es"}, headers=auth
-    )
+    language = await client.patch("/api/settings", json={"language": "es"}, headers=auth)
     assert language.status_code == 200
     assert language.json()["language"] == "es"
     assert (await client.get("/api/settings", headers=auth)).json()["language"] == "es"
 
-    invalid_language = await client.patch(
-        "/api/settings", json={"language": "fr"}, headers=auth
-    )
+    invalid_language = await client.patch("/api/settings", json={"language": "fr"}, headers=auth)
     assert invalid_language.status_code == 422
 
 

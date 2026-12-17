@@ -22,14 +22,10 @@ class SettingsService:
         self, tenant_id: uuid.UUID, actor_id: uuid.UUID, key: str, value: object
     ) -> None:
         row = await self.db.scalar(
-            select(AppSetting).where(
-                AppSetting.tenant_id == tenant_id, AppSetting.key == key
-            )
+            select(AppSetting).where(AppSetting.tenant_id == tenant_id, AppSetting.key == key)
         )
         if row is None:
-            self.db.add(
-                AppSetting(tenant_id=tenant_id, user_id=actor_id, key=key, value=value)
-            )
+            self.db.add(AppSetting(tenant_id=tenant_id, user_id=actor_id, key=key, value=value))
         else:
             row.value = value
             row.user_id = actor_id
@@ -45,11 +41,17 @@ class SettingsService:
         if data.max_attempts is not None:
             await self._upsert(tenant_id, actor_id, "max_attempts", data.max_attempts)
         if data.retry_backoff_seconds is not None:
-            await self._upsert(tenant_id, actor_id, "retry_backoff_seconds", data.retry_backoff_seconds)
+            await self._upsert(
+                tenant_id, actor_id, "retry_backoff_seconds", data.retry_backoff_seconds
+            )
         if data.notifications is not None:
-            await self._upsert(tenant_id, actor_id, "notifications", data.notifications.model_dump())
+            await self._upsert(
+                tenant_id, actor_id, "notifications", data.notifications.model_dump()
+            )
         if data.adapter_params is not None:
-            await self._upsert(tenant_id, actor_id, "adapter_params", data.adapter_params.model_dump())
+            await self._upsert(
+                tenant_id, actor_id, "adapter_params", data.adapter_params.model_dump()
+            )
         if data.scheduler_interval_seconds is not None:
             await self._upsert(
                 tenant_id, actor_id, "scheduler_interval_seconds", data.scheduler_interval_seconds

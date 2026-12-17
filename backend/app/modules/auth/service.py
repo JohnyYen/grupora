@@ -63,9 +63,7 @@ class AuthService:
             display_name=data.display_name,
         )
         await self.users.add(user)
-        tenant, _membership = await self.tenancy.create_owner_tenant(
-            user, data.organization_name
-        )
+        tenant, _membership = await self.tenancy.create_owner_tenant(user, data.organization_name)
         await self.billing.ensure_trial(tenant.id)
         await self.db.commit()
         await self.db.refresh(user)
@@ -75,9 +73,7 @@ class AuthService:
     async def login(self, data: LoginRequest) -> tuple[User, str, datetime]:
         user = await self.users.get_by_email(str(data.email))
         if user is None or not verify_password(data.password, user.password_hash):
-            raise AuthenticationError(
-                "Invalid email or password", code="invalid_credentials"
-            )
+            raise AuthenticationError("Invalid email or password", code="invalid_credentials")
         if not user.is_active:
             raise AuthenticationError("User account is disabled")
         token, expires_at = await self._issue_token(user)

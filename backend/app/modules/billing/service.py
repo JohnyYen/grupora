@@ -330,9 +330,9 @@ class BillingService:
         subscription = await self._subscription_from_event(data)
         if subscription is None:
             return
-        subscription.provider_subscription_id = str(
-            data.get("id") or subscription.provider_subscription_id or ""
-        ) or None
+        subscription.provider_subscription_id = (
+            str(data.get("id") or subscription.provider_subscription_id or "") or None
+        )
         subscription.provider_customer_id = data.get("customer") or (
             subscription.provider_customer_id
         )

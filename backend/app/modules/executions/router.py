@@ -100,7 +100,9 @@ async def summary(ctx: CurrentTenant, db: DbSession) -> ExecutionSummary:
     _, attempts_total = await ExecutionRepository(db).list_attempts(ctx.tenant_id, page_size=1)
     attempts = {"total": attempts_total}
     for status in ExecutionStatus:
-        _, count = await ExecutionRepository(db).list_attempts(ctx.tenant_id, status=status, page_size=1)
+        _, count = await ExecutionRepository(db).list_attempts(
+            ctx.tenant_id, status=status, page_size=1
+        )
         attempts[status.value] = count
     return ExecutionSummary(targets=targets, attempts=attempts)
 
