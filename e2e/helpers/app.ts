@@ -27,9 +27,9 @@ export function uniqueGroupUrl(): string {
   return `https://www.facebook.com/groups/${Date.now()}${sequence}`;
 }
 
-/** `datetime-local` value for "right now" (the browser runs in UTC). */
+/** `datetime-local` value one hour in the future (the browser runs in UTC). */
 export function nowAsDateTimeLocal(): string {
-  return new Date().toISOString().slice(0, 16);
+  return new Date(Date.now() + 60 * 60 * 1000).toISOString().slice(0, 16);
 }
 
 export async function loginViaUi(

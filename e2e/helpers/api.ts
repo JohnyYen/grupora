@@ -36,6 +36,10 @@ export interface Campaign {
   targets: Target[];
 }
 
+export interface CampaignOnboardingState {
+  dismissed: boolean;
+}
+
 /** Logs in as the owner through the API and returns the JWT. */
 export async function apiToken(request: APIRequestContext): Promise<string> {
   const response = await request.post(`${API_URL}/auth/login`, { data: OWNER });
@@ -88,6 +92,16 @@ export async function seedPost(
   return api<Post>(request, token, "POST", "/posts", { title, content });
 }
 
+export async function seedReadyPost(
+  request: APIRequestContext,
+  token: string,
+  title: string,
+  content: string
+): Promise<Post> {
+  const post = await seedPost(request, token, title, content);
+  return api<Post>(request, token, "PATCH", `/posts/${post.id}`, { status: "READY" });
+}
+
 export async function seedCampaign(
   request: APIRequestContext,
   token: string,
@@ -101,6 +115,16 @@ export async function seedCampaign(
     group_ids: groupIds,
     scheduled_at: new Date().toISOString(),
     timezone: "UTC",
+  });
+}
+
+export async function setCampaignOnboardingDismissed(
+  request: APIRequestContext,
+  token: string,
+  dismissed: boolean
+): Promise<CampaignOnboardingState> {
+  return api<CampaignOnboardingState>(request, token, "PUT", "/onboarding/campaigns", {
+    dismissed,
   });
 }
 
