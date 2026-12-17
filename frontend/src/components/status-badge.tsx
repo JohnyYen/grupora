@@ -1,4 +1,8 @@
+"use client";
+
 import { Badge } from "@/components/ui";
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText } from "@/lib/i18n";
 import { humanize } from "@/lib/format";
 
 const TONES: Record<string, "neutral" | "success" | "warning" | "danger" | "info" | "muted"> = {
@@ -24,5 +28,6 @@ const TONES: Record<string, "neutral" | "success" | "warning" | "danger" | "info
 };
 
 export function StatusBadge({ status }: { status: string }) {
-  return <Badge tone={TONES[status] ?? "neutral"}>{humanize(status)}</Badge>;
+  const { locale } = useI18n();
+  return <Badge tone={TONES[status] ?? "neutral"}>{localizedSystemText(locale, humanize(status))}</Badge>;
 }

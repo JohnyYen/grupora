@@ -6,10 +6,11 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button, Card, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDateTime, humanize, zonedDateParts } from "@/lib/format";
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type { CalendarResponse, Settings } from "@/lib/types";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 type CalendarView = "month" | "week" | "day";
 
 function dateOnly(year: number, month: number, day: number): Date {
@@ -49,16 +50,16 @@ function visibleDays(cursor: Date, view: CalendarView): Date[] {
   return Array.from({ length: 42 }, (_, index) => addDays(start, index));
 }
 
-function viewLabel(cursor: Date, view: CalendarView): string {
+function viewLabel(cursor: Date, view: CalendarView, locale: string): string {
   if (view === "month") {
-    return cursor.toLocaleDateString(undefined, {
+    return cursor.toLocaleDateString(locale, {
       month: "long",
       year: "numeric",
       timeZone: "UTC",
     });
   }
   if (view === "day") {
-    return cursor.toLocaleDateString(undefined, {
+    return cursor.toLocaleDateString(locale, {
       dateStyle: "full",
       timeZone: "UTC",
     });
@@ -66,13 +67,14 @@ function viewLabel(cursor: Date, view: CalendarView): string {
   const start = startOfWeek(cursor);
   const end = addDays(start, 6);
   const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: "UTC" };
-  return `${start.toLocaleDateString(undefined, options)} – ${end.toLocaleDateString(undefined, {
+  return `${start.toLocaleDateString(locale, options)} – ${end.toLocaleDateString(locale, {
     ...options,
     year: "numeric",
   })}`;
 }
 
 export default function CalendarPage() {
+  const { locale, t } = useI18n();
   const settings = useApi(() => api<Settings>("/settings"), []);
   const timezone = settings.data?.timezone ?? "UTC";
   const [view, setView] = useState<CalendarView>("month");
@@ -117,7 +119,8 @@ export default function CalendarPage() {
   }, [data, timezone]);
 
   const today = dateInTimezone(new Date(), timezone);
-  const label = viewLabel(cursor, view);
+  const label = viewLabel(cursor, view, locale);
+  const localizedView = t(view === "day" ? "Day" : view === "week" ? "Week" : "Month");
   const selectedStart =
     view === "month"
       ? dateOnly(cursor.getUTCFullYear(), cursor.getUTCMonth(), 1)
@@ -148,10 +151,10 @@ export default function CalendarPage() {
     <div className="stack">
       <PageHeader
         title="Calendar"
-        subtitle={`Scheduled campaigns in ${timezone}.`}
+        subtitle={t("Scheduled campaigns in {timezone}.", { timezone })}
         actions={
           <div className="row gap wrap">
-            <div className="row gap" aria-label="Calendar view">
+            <div className="row gap" aria-label={t("Calendar view")}>
               {(["day", "week", "month"] as const).map((option) => (
                 <Button
                   key={option}
@@ -164,13 +167,13 @@ export default function CalendarPage() {
               ))}
             </div>
             <div className="row gap">
-              <Button variant="secondary" aria-label={`Previous ${view}`} onClick={() => navigate(-1)}>
+              <Button variant="secondary" aria-label={t("Previous {view}", { view: localizedView })} onClick={() => navigate(-1)}>
                 ←
               </Button>
               <Button variant="secondary" onClick={goToday}>
                 Today
               </Button>
-              <Button variant="secondary" aria-label={`Next ${view}`} onClick={() => navigate(1)}>
+              <Button variant="secondary" aria-label={t("Next {view}", { view: localizedView })} onClick={() => navigate(1)}>
                 →
               </Button>
             </div>
@@ -194,8 +197,14 @@ export default function CalendarPage() {
               }}
             >
               {view !== "day"
-                ? (view === "month" ? WEEKDAYS : days.map((day) =>
-                    day.toLocaleDateString(undefined, {
+                ? (view === "month" ? Array.from({ length: 7 }, (_, index) => {
+                    const monday = dateOnly(2024, 0, 1);
+                    return addDays(monday, index).toLocaleDateString(locale, {
+                      weekday: "short",
+                      timeZone: "UTC",
+                    });
+                  }) : days.map((day) =>
+                    day.toLocaleDateString(locale, {
                       weekday: "short",
                       month: "short",
                       day: "numeric",
@@ -220,20 +229,20 @@ export default function CalendarPage() {
                   >
                     <span className="calendar-date">
                       {view === "day"
-                        ? day.toLocaleDateString(undefined, {
+                        ? day.toLocaleDateString(locale, {
                             dateStyle: "full",
                             timeZone: "UTC",
                           })
-                        : day.getUTCDate()}
+                        : new Intl.NumberFormat(locale).format(day.getUTCDate())}
                     </span>
                     {entries.map((entry) => (
                       <span
                         key={entry.id}
                         className="calendar-chip"
-                        title={`${entry.name} · ${formatDateTime(entry.scheduled_at, timezone)} · ${humanize(entry.status)}`}
+                        title={`${entry.name} · ${formatDateTime(entry.scheduled_at, timezone, locale)} · ${localizedSystemText(locale, humanize(entry.status))}`}
                       >
                         <time dateTime={entry.scheduled_at}>
-                          {new Date(entry.scheduled_at).toLocaleTimeString(undefined, {
+                          {new Date(entry.scheduled_at).toLocaleTimeString(locale, {
                             timeZone: timezone,
                             hour: "2-digit",
                             minute: "2-digit",
@@ -248,7 +257,7 @@ export default function CalendarPage() {
             </div>
             {data && days.every((day) => (byDay.get(dateKey(day)) ?? []).length === 0) ? (
               <p className="muted" style={{ marginTop: 12, fontSize: "0.86rem" }}>
-                No campaigns scheduled in this {view}.
+                {t("No campaigns scheduled in this {view}.", { view: localizedView })}
               </p>
             ) : null}
           </div>
@@ -256,15 +265,15 @@ export default function CalendarPage() {
       </Card>
 
       {data && days.some((day) => (byDay.get(dateKey(day)) ?? []).length > 0) ? (
-        <Card title={`Campaigns · ${view}`}>
+        <Card title={t("Campaigns · {view}", { view: localizedView })}>
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
-                  <th>Campaign</th>
-                  <th>Scheduled ({timezone})</th>
-                  <th>Status</th>
-                  <th>Destinations</th>
+                  <th>{t("Campaign")}</th>
+                  <th>{t("Scheduled ({timezone})", { timezone })}</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("Destinations")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -277,7 +286,7 @@ export default function CalendarPage() {
                   .map((entry) => (
                     <tr key={entry.id}>
                       <td>{entry.name}</td>
-                      <td>{formatDateTime(entry.scheduled_at, timezone)}</td>
+                      <td>{formatDateTime(entry.scheduled_at, timezone, locale)}</td>
                       <td>
                         <StatusBadge status={entry.status} />
                       </td>

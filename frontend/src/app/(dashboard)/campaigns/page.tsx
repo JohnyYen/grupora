@@ -31,6 +31,8 @@ import {
   humanize,
   toDateTimeLocalInTimezone,
 } from "@/lib/format";
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText, plural } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type {
   CampaignDetail,
@@ -42,6 +44,7 @@ import type {
 } from "@/lib/types";
 
 function ProgressBar({ campaign }: { campaign: CampaignDetail }) {
+  const { locale, t } = useI18n();
   const { progress } = campaign;
   const total = Math.max(progress.total, 1);
   const attention = progress.unknown + progress.requires_action;
@@ -70,10 +73,14 @@ function ProgressBar({ campaign }: { campaign: CampaignDetail }) {
         />
       </div>
       <span className="muted" style={{ fontSize: "0.8rem" }}>
-        {progress.published} published · {progress.failed} failed · {attention} need attention ·{" "}
-        {progress.pending + progress.processing} pending
-        {progress.cancelled > 0 ? ` · ${progress.cancelled} cancelled` : ""} · of{" "}
-        {progress.total}
+        {t("{published} published · {failed} failed · {attention} need attention · {pending} pending · of {total}", {
+          published: new Intl.NumberFormat(locale).format(progress.published),
+          failed: new Intl.NumberFormat(locale).format(progress.failed),
+          attention: new Intl.NumberFormat(locale).format(attention),
+          pending: new Intl.NumberFormat(locale).format(progress.pending + progress.processing),
+          total: new Intl.NumberFormat(locale).format(progress.total),
+        })}
+        {progress.cancelled > 0 ? ` · ${t("{count} cancelled", { count: new Intl.NumberFormat(locale).format(progress.cancelled) })}` : ""}
       </span>
     </div>
   );
@@ -88,6 +95,7 @@ type DetailAction = "cancel" | "reschedule";
 const MAX_CAMPAIGN_DESTINATIONS = 100;
 
 export default function CampaignsPage() {
+  const { locale, t } = useI18n();
   const [statusFilter, setStatusFilter] = useState<"" | CampaignStatus>("");
   const [page, setPage] = useState(1);
 
@@ -215,7 +223,7 @@ export default function CampaignsPage() {
       setPostId("");
       setSelectedGroups({});
       setBuilderStep("details");
-      setNotice({ tone: "success", message: "Campaign scheduled." });
+      setNotice({ tone: "success", message: t("Campaign scheduled.") });
       completeOnboarding();
       await reload();
     } catch (err) {
@@ -242,7 +250,7 @@ export default function CampaignsPage() {
 
   async function cancelCampaign() {
     if (!detail) return;
-    if (!window.confirm("Cancel all pending targets of this campaign?")) return;
+    if (!window.confirm(t("Cancel all pending targets of this campaign?"))) return;
     setDetailAction("cancel");
     setDetailError(null);
     setDetailNotice(null);
@@ -251,7 +259,7 @@ export default function CampaignsPage() {
         method: "POST",
       });
       setDetail(updated);
-      setDetailNotice("Pending targets cancelled.");
+      setDetailNotice(t("Pending targets cancelled."));
       await reload();
     } catch (err) {
       setDetailError(errorMessage(err));
@@ -271,7 +279,7 @@ export default function CampaignsPage() {
         json: { scheduled_at: rescheduleAt, timezone: displayTimezone },
       });
       setDetail(updated);
-      setDetailNotice("Pending targets rescheduled.");
+      setDetailNotice(t("Pending targets rescheduled."));
       await reload();
     } catch (err) {
       setDetailError(errorMessage(err));
@@ -331,7 +339,7 @@ export default function CampaignsPage() {
           {["SCHEDULED", "RUNNING", "COMPLETED", "PARTIAL", "FAILED", "CANCELLED"].map(
             (status) => (
               <option key={status} value={status}>
-                {humanize(status)}
+                {localizedSystemText(locale, humanize(status))}
               </option>
             )
           )}
@@ -340,7 +348,7 @@ export default function CampaignsPage() {
 
       {error ? <ErrorBox message={error} /> : null}
       {settings.error ? (
-        <ErrorBox message={`Could not load the saved timezone: ${settings.error}`} />
+        <ErrorBox message={t("Could not load the saved timezone: {error}", { error: settings.error })} />
       ) : null}
       {notice ? (
         <Notice tone={notice.tone} onClose={() => setNotice(null)}>
@@ -395,8 +403,7 @@ export default function CampaignsPage() {
                       <td>
                         <strong>{campaign.name}</strong>
                         <div className="muted" style={{ fontSize: "0.78rem" }}>
-                          {campaign.targets.length} destination
-                          {campaign.targets.length === 1 ? "" : "s"} · {displayTimezone}
+                          {plural(locale, campaign.targets.length, "{count} destination", "{count} destinations")} · {displayTimezone}
                         </div>
                       </td>
                       <td>{formatDateTime(campaign.scheduled_at, displayTimezone)}</td>
@@ -427,7 +434,7 @@ export default function CampaignsPage() {
               page={data.page}
               pages={data.pages}
               total={data.total}
-              label={data.total === 1 ? "campaign" : "campaigns"}
+              label={data.total === 1 ? t("campaign") : t("campaigns")}
               onPage={setPage}
             />
           </>
@@ -478,10 +485,10 @@ export default function CampaignsPage() {
               value={postId}
               onChange={(event) => setPostId(event.target.value)}
             >
-              <option value="">Select a post…</option>
+          <option value="">{t("Select a post…")}</option>
               {(posts.data?.items ?? []).map((post) => (
                 <option key={post.id} value={post.id}>
-                  {post.title} · {post.content_type.replaceAll("_", " ").toLowerCase()}
+                  {post.title} · {localizedSystemText(locale, post.content_type.replaceAll("_", " ").toLowerCase())}
                 </option>
               ))}
             </Select>
@@ -522,7 +529,7 @@ export default function CampaignsPage() {
             </Field>
           </div>
 
-          <Field label={`Destination groups (${selectedCount} selected)`}>
+          <Field label={`${t("Destination groups")} (${t("{count} selected", { count: new Intl.NumberFormat(locale).format(selectedCount) })})`}>
             {groups.loading && !groups.data ? (
               <Spinner label="Loading groups…" />
             ) : groups.error ? (
@@ -566,14 +573,17 @@ export default function CampaignsPage() {
                     }
                   >
                     {allVisibleGroupsSelected
-                      ? "Clear visible"
+                      ? t("Clear visible")
                       : selectedCount >= MAX_CAMPAIGN_DESTINATIONS
-                        ? "Selection limit reached"
-                        : "Select visible"}
+                        ? t("Selection limit reached")
+                        : t("Select visible")}
                   </Button>
                 </div>
                 <span className="muted" style={{ fontSize: "0.8rem" }}>
-                  All {activeGroups.length} active groups loaded. Select up to {MAX_CAMPAIGN_DESTINATIONS} destinations per campaign.
+                  {t("All {count} active groups loaded. Select up to {max} destinations per campaign.", {
+                    count: new Intl.NumberFormat(locale).format(activeGroups.length),
+                    max: new Intl.NumberFormat(locale).format(MAX_CAMPAIGN_DESTINATIONS),
+                  })}
                 </span>
                 <div className="checkbox-list">
                 {filteredGroups.map((group) => (
@@ -594,7 +604,7 @@ export default function CampaignsPage() {
                     <span>
                       {group.name}{" "}
                       <span className="muted" style={{ fontSize: "0.78rem" }}>
-                        · {group.target_kind.toLowerCase()}
+                        · {localizedSystemText(locale, group.target_kind === "GROUP" ? "Facebook Group" : "Facebook Page")}
                       </span>
                     </span>
                   </label>
@@ -621,18 +631,18 @@ export default function CampaignsPage() {
             <div className="row spread wrap gap">
               <div>
                 <div className="field-label">Campaign</div>
-                <strong>{name || "Untitled campaign"}</strong>
+                <strong>{name || t("Untitled campaign")}</strong>
               </div>
               <div>
                 <div className="field-label">Scheduled</div>
                 <strong>{scheduledAt.replace("T", " ")} · {timezone}</strong>
               </div>
             </div>
-            <Field label={`Approved post${selectedPost ? ` · ${selectedPost.title}` : ""}`}>
+            <Field label={`${t("Approved post")}${selectedPost ? ` · ${selectedPost.title}` : ""}`}>
               <div className="pre-block">{selectedPost?.content || "(no text)"}</div>
             </Field>
             {selectedPost?.media.length ? (
-              <Field label={`Media (${selectedPost.media.length})`}>
+              <Field label={`${t("Media")} (${new Intl.NumberFormat(locale).format(selectedPost.media.length)})`}>
                 <div className="media-grid">
                   {selectedPost.media.map((asset) => (
                     <div key={asset.id} className="stack" style={{ gap: 4 }}>
@@ -665,7 +675,7 @@ export default function CampaignsPage() {
       {/* Detail */}
       <Modal
         open={detail !== null}
-        title={detail ? `Campaign · ${detail.name}` : "Campaign"}
+        title={detail ? t("Campaign · {name}", { name: detail.name }) : t("Campaign")}
         onClose={() => setDetail(null)}
         wide
         footer={
@@ -689,7 +699,10 @@ export default function CampaignsPage() {
             <div className="row spread wrap gap">
               <StatusBadge status={detail.status} />
               <span className="muted">
-                Scheduled {formatDateTime(detail.scheduled_at, displayTimezone)} · {displayTimezone}
+                {t("Scheduled {datetime} · {timezone}", {
+                  datetime: formatDateTime(detail.scheduled_at, displayTimezone, locale),
+                  timezone: displayTimezone,
+                })}
               </span>
             </div>
 

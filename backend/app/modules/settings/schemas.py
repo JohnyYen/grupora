@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field
 
 
@@ -15,6 +17,7 @@ class AdapterParams(BaseModel):
 
 
 class SettingsUpdate(BaseModel):
+    language: Literal["en", "es"] | None = None
     timezone: str | None = Field(default=None, max_length=64)
     max_attempts: int | None = Field(default=None, ge=1, le=10)
     retry_backoff_seconds: int | None = Field(default=None, ge=0, le=86400)
@@ -35,6 +38,7 @@ class SchedulerStatus(BaseModel):
 
 
 class SettingsRead(BaseModel):
+    language: Literal["en", "es"] | None = None
     timezone: str
     max_attempts: int
     retry_backoff_seconds: int

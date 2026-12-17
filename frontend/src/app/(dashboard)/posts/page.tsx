@@ -21,6 +21,7 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorMessage, formatBytes, formatDateTime } from "@/lib/format";
+import { useI18n } from "@/features/i18n/i18n-context";
 import { useApi } from "@/lib/hooks";
 import type { Post, PostPage, PostStatus } from "@/lib/types";
 
@@ -39,6 +40,7 @@ interface PageNotice {
 }
 
 export default function PostsPage() {
+  const { locale, t } = useI18n();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState<"" | PostStatus>("");
@@ -100,7 +102,7 @@ export default function PostsPage() {
       : title.trim().length > 0 || content.trim().length > 0;
     if (
       hasUnsavedChanges &&
-      !window.confirm("Discard your unsaved post changes?")
+      !window.confirm(t("Discard your unsaved post changes?"))
     ) {
       return;
     }
@@ -124,7 +126,7 @@ export default function PostsPage() {
           json: { title, content, status: postStatus },
         });
         setEditing(updated);
-        setEditorStatus("Post saved.");
+        setEditorStatus(t("Post saved."));
       } else {
         const created = await api<Post>("/posts", {
           method: "POST",
@@ -132,7 +134,7 @@ export default function PostsPage() {
         });
         setEditing(created);
         setPostStatus(created.status);
-        setEditorStatus("Draft created. You can attach images now.");
+        setEditorStatus(t("Draft created. You can attach images now."));
       }
       await reload();
     } catch (err) {
@@ -153,7 +155,7 @@ export default function PostsPage() {
       await api(`/posts/${editing.id}/media`, { method: "POST", body });
       await refreshEditing(editing.id);
       await reload();
-      setEditorStatus("Image uploaded.");
+      setEditorStatus(t("Image uploaded."));
     } catch (err) {
       setEditorError(errorMessage(err));
     } finally {
@@ -164,14 +166,14 @@ export default function PostsPage() {
 
   async function deleteMedia(mediaId: string) {
     if (!editing) return;
-    if (!window.confirm("Remove this image from the post?")) return;
+    if (!window.confirm(t("Remove this image from the post?"))) return;
     setEditorError(null);
     setEditorStatus(null);
     try {
       await api(`/posts/${editing.id}/media/${mediaId}`, { method: "DELETE" });
       await refreshEditing(editing.id);
       await reload();
-      setEditorStatus("Image removed.");
+      setEditorStatus(t("Image removed."));
     } catch (err) {
       setEditorError(errorMessage(err));
     }
@@ -182,7 +184,7 @@ export default function PostsPage() {
     setNotice(null);
     try {
       await api(`/posts/${post.id}/duplicate`, { method: "POST" });
-      setNotice({ tone: "success", message: "Post duplicated." });
+      setNotice({ tone: "success", message: t("Post duplicated.") });
       await reload();
     } catch (err) {
       setNotice({ tone: "error", message: errorMessage(err) });
@@ -192,13 +194,13 @@ export default function PostsPage() {
   }
 
   async function remove(post: Post) {
-    if (!window.confirm(`Delete "${post.title}"? Posts used by campaigns cannot be deleted.`))
+    if (!window.confirm(t('Delete "{name}"?', { name: post.title })))
       return;
     setBusy({ id: post.id, action: "delete" });
     setNotice(null);
     try {
       await api(`/posts/${post.id}`, { method: "DELETE" });
-      setNotice({ tone: "success", message: "Post deleted." });
+      setNotice({ tone: "success", message: t("Post deleted.") });
       await reload();
     } catch (err) {
       setNotice({ tone: "error", message: errorMessage(err) });
@@ -217,8 +219,8 @@ export default function PostsPage() {
 
       <div className="toolbar">
         <Input
-          placeholder="Search title or content…"
-          aria-label="Search posts"
+          placeholder={t("Search title or content…")}
+          aria-label={t("Search posts")}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -227,17 +229,17 @@ export default function PostsPage() {
           style={{ minWidth: 260 }}
         />
         <Select
-          aria-label="Filter posts by status"
+          aria-label={t("Filter posts by status")}
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | PostStatus);
             setPage(1);
           }}
         >
-          <option value="">All statuses</option>
-          <option value="DRAFT">Draft</option>
-          <option value="READY">Ready</option>
-          <option value="ARCHIVED">Archived</option>
+          <option value="">{t("All statuses")}</option>
+          <option value="DRAFT">{t("Draft")}</option>
+          <option value="READY">{t("Ready")}</option>
+          <option value="ARCHIVED">{t("Archived")}</option>
         </Select>
       </div>
 
@@ -282,12 +284,12 @@ export default function PostsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Title</th>
-                    <th>Type</th>
-                    <th>Media</th>
-                    <th>Status</th>
-                    <th>Updated</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
+                    <th>{t("Title")}</th>
+                    <th>{t("Type")}</th>
+                    <th>{t("Media")}</th>
+                    <th>{t("Status")}</th>
+                    <th>{t("Updated")}</th>
+                    <th style={{ textAlign: "right" }}>{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -307,7 +309,7 @@ export default function PostsPage() {
                         <td>
                           <StatusBadge status={post.status} />
                         </td>
-                        <td className="muted">{formatDateTime(post.updated_at)}</td>
+                        <td className="muted">{formatDateTime(post.updated_at, undefined, locale)}</td>
                         <td>
                           <div className="row gap" style={{ justifyContent: "flex-end" }}>
                             <Button
@@ -348,7 +350,7 @@ export default function PostsPage() {
               page={data.page}
               pages={data.pages}
               total={data.total}
-              label={data.total === 1 ? "post" : "posts"}
+              label={data.total === 1 ? t("post") : t("posts")}
               onPage={setPage}
             />
           </>
@@ -396,15 +398,18 @@ export default function PostsPage() {
 
           <Field
             label="Content"
-            hint={`${content.length} / ${MAX_CONTENT} characters${
-              content.length > MAX_CONTENT * 0.9 ? " · close to the limit" : ""
+            hint={`${t("{count} / {max} characters", {
+              count: new Intl.NumberFormat(locale).format(content.length),
+              max: new Intl.NumberFormat(locale).format(MAX_CONTENT),
+            })}${
+              content.length > MAX_CONTENT * 0.9 ? t(" · close to the limit") : ""
             }`}
           >
             <Textarea
               value={content}
               maxLength={MAX_CONTENT}
               onChange={(event) => setContent(event.target.value)}
-              placeholder="Write exactly what should be published. Nothing will be rewritten."
+            placeholder={t("Write exactly what should be published. Nothing will be rewritten.")}
             />
           </Field>
 
@@ -445,7 +450,7 @@ export default function PostsPage() {
                   accept="image/png,image/jpeg,image/gif,image/webp"
                   onChange={(event) => uploadMedia(event.target.files?.[0])}
                   disabled={uploading}
-                  aria-label="Upload images"
+                  aria-label={t("Upload images")}
                 />
                 {uploading ? <span className="muted">Uploading…</span> : null}
               </div>
@@ -460,7 +465,7 @@ export default function PostsPage() {
             <div className="field-label" style={{ marginBottom: 6 }}>
               Preview
             </div>
-            <div className="pre-block">{content || "Nothing to preview yet."}</div>
+            <div className="pre-block">{content || t("Nothing to preview yet.")}</div>
           </div>
 
           {editorStatus ? (
