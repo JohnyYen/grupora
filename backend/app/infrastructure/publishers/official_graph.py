@@ -144,8 +144,11 @@ class OfficialGraphAdapter:
     @staticmethod
     def _error_message(response: httpx.Response) -> str:
         try:
-            error = response.json().get("error", {})
-        except (ValueError, AttributeError):
+            payload = response.json()
+        except ValueError:
+            payload = {}
+        error = payload.get("error", {}) if isinstance(payload, dict) else {}
+        if not isinstance(error, dict):
             error = {}
         if str(error.get("code")) == "190":
             return "The Facebook Page access token is expired or invalid. Reconnect this Page."

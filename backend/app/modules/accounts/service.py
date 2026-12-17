@@ -126,17 +126,21 @@ class AccountService:
                         f"{settings.facebook_graph_url}/me",
                         params={"fields": "id,name", "access_token": token},
                     )
-                if response.status_code == 200:
+                try:
                     payload = response.json()
+                except ValueError:
+                    payload = {}
+                if not isinstance(payload, dict):
+                    payload = {}
+                if response.status_code == 200:
                     status = ConnectionStatus.CONNECTED
                     message = f"Connected as {payload.get('name', payload.get('id', 'unknown'))}."
                     if payload.get("id"):
                         account.external_account_id = str(payload["id"])
                 else:
                     status = ConnectionStatus.UNAVAILABLE
-                    try:
-                        error = response.json().get("error", {})
-                    except (ValueError, AttributeError):
+                    error = payload.get("error", {})
+                    if not isinstance(error, dict):
                         error = {}
                     if str(error.get("code")) == "190":
                         message = (

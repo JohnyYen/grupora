@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import uuid
 from datetime import UTC, datetime, timedelta
 from urllib.parse import parse_qs, urlparse
 
@@ -12,6 +13,8 @@ from sqlalchemy import select
 from app.core.config.settings import settings
 from app.core.security.crypto import decrypt_secret
 from app.modules.accounts.models import FacebookAccount, FacebookOAuthSession
+from app.modules.publishing.engine import PublishEngine
+from tests.helpers import create_campaign, create_group, create_post, get_target, make_targets_due
 
 _REAL_CLIENT = httpx.AsyncClient
 
@@ -111,6 +114,13 @@ async def test_oauth_connect_lists_pages_and_encrypts_only_selected_page_token(
     ]
     assert "page-token" not in pages_response.text
     assert "long-lived-user-token" not in pages_response.text
+    async with session_factory() as session:
+        pending = await session.get(FacebookOAuthSession, uuid.UUID(session_id))
+        assert pending is not None
+        assert pending.pages_encrypted is not None
+        assert "page-token-1" not in pending.pages_encrypted
+        assert "page-token-2" not in pending.pages_encrypted
+        assert "page-token-2" in decrypt_secret(pending.pages_encrypted)
 
     connected = await client.post(
         f"/api/accounts/facebook/oauth/sessions/{session_id}/connect",
@@ -134,6 +144,31 @@ async def test_oauth_connect_lists_pages_and_encrypts_only_selected_page_token(
         assert stored is not None
         assert stored.access_token_encrypted != "page-token-2"
         assert decrypt_secret(stored.access_token_encrypted) == "page-token-2"
+
+    page_group = await create_group(
+        client,
+        auth,
+        name="Second Page",
+        url="https://facebook.com/profile.php?id=page-2",
+        kind="PAGE",
+    )
+    post = await create_post(client, auth, text="Published through OAuth")
+    campaign = await create_campaign(client, auth, post_id=post["id"], group_ids=[page_group["id"]])
+    published_requests: list[httpx.Request] = []
+
+    def publish_handler(request: httpx.Request) -> httpx.Response:
+        published_requests.append(request)
+        return httpx.Response(200, json={"id": "page-2_post-1"})
+
+    install_graph_mock(monkeypatch, publish_handler)
+    await make_targets_due(session_factory)
+    async with session_factory() as session:
+        await PublishEngine(session).tick()
+
+    published = await get_target(client, auth, campaign["targets"][0]["id"])
+    assert published["status"] == "PUBLISHED"
+    assert published_requests[0].url.path.endswith("/page-2/feed")
+    assert b"access_token=page-token-2" in published_requests[0].content
 
     replay = await client.get(
         "/api/accounts/facebook/oauth/callback",
