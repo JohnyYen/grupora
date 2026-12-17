@@ -7,7 +7,7 @@ import {
   seedPost,
   setCampaignOnboardingDismissed,
 } from "../helpers/api";
-import { unique, uniqueGroupUrl, WEB_URL } from "../helpers/app";
+import { loginViaUi, unique, uniqueGroupUrl, WEB_URL } from "../helpers/app";
 
 test("shows the campaign guide on overview for a fresh workspace", async ({ page, request }) => {
   const token = await apiToken(request);
@@ -64,6 +64,10 @@ test("dismisses the guide and makes it replayable across browser sessions", asyn
   await expect(guideModal).toBeVisible();
   await expect(guideModal.getByText("Register your groups")).toBeVisible();
   await guideModal.getByRole("button", { name: "Close", exact: true }).last().click();
+  await expect(guideTitle).toBeHidden();
+
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await loginViaUi(page);
   await expect(guideTitle).toBeHidden();
 
   const otherContext = await browser.newContext({
