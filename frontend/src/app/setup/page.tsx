@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { useAuth } from "@/features/auth/auth-context";
 import { api } from "@/lib/api";
@@ -18,13 +18,26 @@ export default function SetupPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [allowed, setAllowed] = useState<boolean | null>(null);
+  const [statusLoading, setStatusLoading] = useState(true);
+  const [statusError, setStatusError] = useState<string | null>(null);
   const mismatch = confirm.length > 0 && password !== confirm;
 
-  useEffect(() => {
-    api<{ setup_required: boolean }>("/auth/status")
-      .then((status) => setAllowed(status.setup_required))
-      .catch(() => setAllowed(false));
+  const checkSetupStatus = useCallback(async () => {
+    setStatusLoading(true);
+    setStatusError(null);
+    try {
+      const status = await api<{ setup_required: boolean }>("/auth/status");
+      setAllowed(status.setup_required);
+    } catch (err) {
+      setStatusError(errorMessage(err));
+    } finally {
+      setStatusLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    void checkSetupStatus();
+  }, [checkSetupStatus]);
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
@@ -63,6 +76,15 @@ export default function SetupPage() {
           </div>
         ) : null}
 
+        {statusError ? (
+          <div className="stack">
+            <ErrorBox message={`Could not check setup status: ${statusError}`} />
+            <Button type="button" variant="secondary" loading={statusLoading} onClick={checkSetupStatus}>
+              Retry connection
+            </Button>
+          </div>
+        ) : null}
+
         <Field label="Email">
           <Input
             type="email"
@@ -96,7 +118,11 @@ export default function SetupPage() {
 
         {error ? <ErrorBox message={error} /> : null}
 
-        <Button type="submit" loading={busy} disabled={allowed === false || mismatch}>
+        <Button
+          type="submit"
+          loading={busy || statusLoading}
+          disabled={allowed !== true || mismatch || Boolean(statusError)}
+        >
           Create account
         </Button>
       </form>

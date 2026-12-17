@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { AuthedImage } from "@/components/authed-image";
 import { StatusBadge } from "@/components/status-badge";
@@ -26,6 +26,7 @@ import type {
   Execution,
   ExecutionListPage,
   ManualPackage,
+  Settings,
   TargetDetail,
   TargetStatus,
 } from "@/lib/types";
@@ -62,6 +63,18 @@ export default function ExecutionsPage() {
       ),
     [statusFilter, page]
   );
+  const settings = useApi(() => api<Settings>("/settings"), []);
+  const executionTimezone = settings.data?.timezone ?? "UTC";
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
+
+  useEffect(() => {
+    if (data) setLastUpdated(new Date());
+  }, [data]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => void reload(), 30_000);
+    return () => window.clearInterval(timer);
+  }, [reload]);
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{
@@ -73,6 +86,7 @@ export default function ExecutionsPage() {
   const [packageTarget, setPackageTarget] = useState<TargetDetail | null>(null);
   const [packageError, setPackageError] = useState<string | null>(null);
   const [resolveNote, setResolveNote] = useState("");
+  const [confirmOutcome, setConfirmOutcome] = useState<"PUBLISHED" | "FAILED" | null>(null);
   const [copied, setCopied] = useState(false);
 
   const [detailsTarget, setDetailsTarget] = useState<TargetDetail | null>(null);
@@ -111,7 +125,14 @@ export default function ExecutionsPage() {
 
   async function resolve(outcome: "PUBLISHED" | "FAILED") {
     if (!packageTarget) return;
+    setConfirmOutcome(outcome);
+  }
+
+  async function commitResolution() {
+    if (!packageTarget || !confirmOutcome) return;
+    const outcome = confirmOutcome;
     setBusyId(packageTarget.id);
+    setPackageError(null);
     try {
       await api(`/executions/targets/${packageTarget.id}/resolve`, {
         method: "POST",
@@ -119,6 +140,7 @@ export default function ExecutionsPage() {
       });
       setPackageTarget(null);
       setPackageData(null);
+      setConfirmOutcome(null);
       setActionNotice({
         tone: "success",
         message: outcome === "PUBLISHED" ? "Target marked published." : "Target marked failed.",
@@ -129,6 +151,12 @@ export default function ExecutionsPage() {
     } finally {
       setBusyId(null);
     }
+  }
+
+  function closePackage() {
+    setPackageTarget(null);
+    setPackageData(null);
+    setConfirmOutcome(null);
   }
 
   async function openDetails(target: TargetDetail) {
@@ -159,11 +187,19 @@ export default function ExecutionsPage() {
     <div className="stack">
       <PageHeader
         title="Executions"
-        subtitle="Per-destination state. Unknown outcomes are never retried automatically."
+        subtitle={`Per-destination state. Timestamps use ${executionTimezone}. Unknown outcomes are never retried automatically.`}
+        actions={
+          <Button variant="secondary" loading={loading} onClick={() => void reload()}>
+            Refresh
+          </Button>
+        }
       />
 
       <div className="toolbar">
+        <label className="field" style={{ minWidth: 220 }}>
+          <span className="field-label">Filter executions by status</span>
         <Select
+          aria-label="Filter executions by status"
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | TargetStatus);
@@ -177,9 +213,18 @@ export default function ExecutionsPage() {
             </option>
           ))}
         </Select>
+        </label>
+        <span className="muted" style={{ fontSize: "0.82rem" }}>
+          {lastUpdated
+            ? `Last updated ${formatDateTime(lastUpdated.toISOString(), executionTimezone)} · refreshes every 30 seconds`
+            : "Refreshing every 30 seconds"}
+        </span>
       </div>
 
       {error ? <ErrorBox message={error} /> : null}
+      {settings.error ? (
+        <ErrorBox message={`Could not load the saved timezone: ${settings.error}`} />
+      ) : null}
       {actionNotice ? (
         <Notice tone={actionNotice.tone} onClose={() => setActionNotice(null)}>
           {actionNotice.message}
@@ -235,7 +280,7 @@ export default function ExecutionsPage() {
                         )}
                       </td>
                       <td>{target.campaign_name}</td>
-                      <td>{formatDateTime(target.scheduled_at)}</td>
+                      <td>{formatDateTime(target.scheduled_at, executionTimezone)}</td>
                       <td>
                         <StatusBadge status={target.status} />
                       </td>
@@ -297,11 +342,11 @@ export default function ExecutionsPage() {
       <Modal
         open={packageTarget !== null}
         title="Publication package"
-        onClose={() => setPackageTarget(null)}
+        onClose={closePackage}
         wide
         footer={
           <>
-            <Button variant="secondary" onClick={() => setPackageTarget(null)}>
+            <Button variant="secondary" onClick={closePackage}>
               Close
             </Button>
             {packageTarget &&
@@ -329,6 +374,15 @@ export default function ExecutionsPage() {
         }
       >
         {packageError ? <ErrorBox message={packageError} /> : null}
+        {packageTarget?.status === "UNKNOWN" ? (
+          <Notice tone="error">
+            Publication outcome is unknown. This post may already be live. Check the destination before publishing again; only mark it failed after confirming the post is absent.
+          </Notice>
+        ) : packageTarget?.status === "REQUIRES_ACTION" ? (
+          <Notice tone="info">
+            Publish this approved package at the destination, then record whether it was published or failed.
+          </Notice>
+        ) : null}
         {!packageData ? (
           packageError ? (
             <Button
@@ -435,11 +489,11 @@ export default function ExecutionsPage() {
             <div className="form-grid-2">
               <div>
                 <div className="field-label">Scheduled</div>
-                {formatDateTime(detailsTarget.scheduled_at)}
+                {formatDateTime(detailsTarget.scheduled_at, executionTimezone)}
               </div>
               <div>
                 <div className="field-label">Completed</div>
-                {formatDateTime(detailsTarget.completed_at)}
+                {formatDateTime(detailsTarget.completed_at, executionTimezone)}
               </div>
               <div>
                 <div className="field-label">Idempotency key</div>
@@ -495,8 +549,8 @@ export default function ExecutionsPage() {
                           <td>
                             <StatusBadge status={attempt.status} />
                           </td>
-                          <td>{formatDateTime(attempt.started_at)}</td>
-                          <td>{formatDateTime(attempt.finished_at)}</td>
+                          <td>{formatDateTime(attempt.started_at, executionTimezone)}</td>
+                          <td>{formatDateTime(attempt.finished_at, executionTimezone)}</td>
                           <td className="mono">{attempt.external_reference ?? "—"}</td>
                           <td className="cell-error">{attempt.error_message ?? "—"}</td>
                         </tr>
@@ -508,6 +562,37 @@ export default function ExecutionsPage() {
             </div>
           </div>
         ) : null}
+      </Modal>
+
+      <Modal
+        open={confirmOutcome !== null}
+        title={confirmOutcome === "PUBLISHED" ? "Confirm published outcome" : "Confirm failed outcome"}
+        onClose={() => setConfirmOutcome(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setConfirmOutcome(null)}>
+              Go back
+            </Button>
+            <Button
+              variant={confirmOutcome === "FAILED" ? "danger" : "primary"}
+              loading={busyId === packageTarget?.id}
+              onClick={commitResolution}
+            >
+              Confirm {confirmOutcome === "PUBLISHED" ? "published" : "failed"}
+            </Button>
+          </>
+        }
+      >
+        {packageError ? <ErrorBox message={packageError} /> : null}
+        {packageTarget?.status === "UNKNOWN" ? (
+          confirmOutcome === "PUBLISHED" ? (
+            <p>Confirm that you found this post on the destination and are recording it as published.</p>
+          ) : (
+            <p>Confirm that you checked the destination and the post is absent. Marking it failed makes retry possible.</p>
+          )
+        ) : (
+          <p>Confirm this is the outcome you want to record for the destination.</p>
+        )}
       </Modal>
     </div>
   );

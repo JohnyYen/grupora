@@ -93,6 +93,20 @@ export default function PostsPage() {
     setEditorOpen(true);
   }
 
+  function closeEditor() {
+    if (saving || uploading) return;
+    const hasUnsavedChanges = editing
+      ? title !== editing.title || content !== editing.content || postStatus !== editing.status
+      : title.trim().length > 0 || content.trim().length > 0;
+    if (
+      hasUnsavedChanges &&
+      !window.confirm("Discard your unsaved post changes?")
+    ) {
+      return;
+    }
+    setEditorOpen(false);
+  }
+
   async function refreshEditing(postId: string) {
     const fresh = await api<Post>(`/posts/${postId}`);
     setEditing(fresh);
@@ -344,11 +358,11 @@ export default function PostsPage() {
       <Modal
         open={editorOpen}
         title={editing ? "Edit post" : "New post"}
-        onClose={() => setEditorOpen(false)}
+        onClose={closeEditor}
         wide
         footer={
           <>
-            <Button variant="secondary" onClick={() => setEditorOpen(false)}>
+            <Button variant="secondary" disabled={saving || uploading} onClick={closeEditor}>
               Close
             </Button>
             <Button type="submit" form="post-form" loading={saving}>

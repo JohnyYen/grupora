@@ -1,53 +1,107 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import { StatusBadge } from "@/components/status-badge";
 import { Button, Card, ErrorBox, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import { formatDateTime, humanize } from "@/lib/format";
+import { formatDateTime, humanize, zonedDateParts } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
-import type { CalendarResponse } from "@/lib/types";
+import type { CalendarResponse, Settings } from "@/lib/types";
 
 const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+type CalendarView = "month" | "week" | "day";
 
-function monthBounds(cursor: Date): { from: Date; to: Date } {
-  const from = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-  const to = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0, 23, 59, 59);
-  return { from, to };
+function dateOnly(year: number, month: number, day: number): Date {
+  return new Date(Date.UTC(year, month, day));
 }
 
-function buildGrid(cursor: Date): Date[] {
-  const first = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
-  const offset = (first.getDay() + 6) % 7; // Monday start
-  const start = new Date(first);
-  start.setDate(first.getDate() - offset);
-  return Array.from({ length: 42 }, (_, index) => {
-    const day = new Date(start);
-    day.setDate(start.getDate() + index);
-    return day;
-  });
+function addDays(date: Date, amount: number): Date {
+  const result = new Date(date);
+  result.setUTCDate(result.getUTCDate() + amount);
+  return result;
 }
 
-function dayKey(date: Date): string {
-  return `${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`;
+function dateKey(date: Date): string {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(
+    date.getUTCDate()
+  ).padStart(2, "0")}`;
+}
+
+function dateInTimezone(date: Date, timeZone: string): Date {
+  const parts = zonedDateParts(date, timeZone);
+  return dateOnly(parts.year, parts.month - 1, parts.day);
+}
+
+function startOfWeek(date: Date): Date {
+  const mondayOffset = (date.getUTCDay() + 6) % 7;
+  return addDays(date, -mondayOffset);
+}
+
+function visibleDays(cursor: Date, view: CalendarView): Date[] {
+  if (view === "day") return [cursor];
+  if (view === "week") {
+    const start = startOfWeek(cursor);
+    return Array.from({ length: 7 }, (_, index) => addDays(start, index));
+  }
+  const first = dateOnly(cursor.getUTCFullYear(), cursor.getUTCMonth(), 1);
+  const start = startOfWeek(first);
+  return Array.from({ length: 42 }, (_, index) => addDays(start, index));
+}
+
+function viewLabel(cursor: Date, view: CalendarView): string {
+  if (view === "month") {
+    return cursor.toLocaleDateString(undefined, {
+      month: "long",
+      year: "numeric",
+      timeZone: "UTC",
+    });
+  }
+  if (view === "day") {
+    return cursor.toLocaleDateString(undefined, {
+      dateStyle: "full",
+      timeZone: "UTC",
+    });
+  }
+  const start = startOfWeek(cursor);
+  const end = addDays(start, 6);
+  const options: Intl.DateTimeFormatOptions = { month: "short", day: "numeric", timeZone: "UTC" };
+  return `${start.toLocaleDateString(undefined, options)} – ${end.toLocaleDateString(undefined, {
+    ...options,
+    year: "numeric",
+  })}`;
 }
 
 export default function CalendarPage() {
+  const settings = useApi(() => api<Settings>("/settings"), []);
+  const timezone = settings.data?.timezone ?? "UTC";
+  const [view, setView] = useState<CalendarView>("month");
   const [cursor, setCursor] = useState(() => {
     const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 1);
+    const parts = zonedDateParts(now, Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
+    return dateOnly(parts.year, parts.month - 1, 1);
   });
 
-  const { from, to } = monthBounds(cursor);
+  useEffect(() => {
+    if (!settings.data) return;
+    const today = dateInTimezone(new Date(), settings.data.timezone);
+    setCursor(dateOnly(today.getUTCFullYear(), today.getUTCMonth(), 1));
+  }, [settings.data]);
+
+  const days = useMemo(() => visibleDays(cursor, view), [cursor, view]);
+  const visibleStart = days[0];
+  const visibleEnd = addDays(days[days.length - 1], 1);
+  const from = new Date(visibleStart.getTime() - 2 * 24 * 60 * 60 * 1000);
+  const to = new Date(visibleEnd.getTime() + 2 * 24 * 60 * 60 * 1000);
+
   const { data, error, loading } = useApi(
     () =>
       api<CalendarResponse>(
-        `/campaigns/calendar?from=${encodeURIComponent(
-          from.toISOString()
-        )}&to=${encodeURIComponent(to.toISOString())}`
+        `/campaigns/calendar?from=${encodeURIComponent(from.toISOString())}&to=${encodeURIComponent(
+          to.toISOString()
+        )}`
       ),
-    [cursor.getFullYear(), cursor.getMonth()]
+    [dateKey(visibleStart), dateKey(visibleEnd), timezone]
   );
 
   const byDay = useMemo(() => {
@@ -55,87 +109,132 @@ export default function CalendarPage() {
     for (const entry of [...(data?.entries ?? [])].sort(
       (a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime()
     )) {
-      const key = dayKey(new Date(entry.scheduled_at));
+      const parts = zonedDateParts(new Date(entry.scheduled_at), timezone);
+      const key = dateKey(dateOnly(parts.year, parts.month - 1, parts.day));
       map.set(key, [...(map.get(key) ?? []), entry]);
     }
     return map;
-  }, [data]);
+  }, [data, timezone]);
 
-  const grid = useMemo(() => buildGrid(cursor), [cursor]);
-  const today = new Date();
-  const monthLabel = cursor.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const today = dateInTimezone(new Date(), timezone);
+  const label = viewLabel(cursor, view);
+  const selectedStart =
+    view === "month"
+      ? dateOnly(cursor.getUTCFullYear(), cursor.getUTCMonth(), 1)
+      : days[0];
+  const selectedEnd =
+    view === "month"
+      ? dateOnly(cursor.getUTCFullYear(), cursor.getUTCMonth() + 1, 0)
+      : days[days.length - 1];
+
+  function navigate(direction: -1 | 1) {
+    if (view === "month") {
+      setCursor(dateOnly(cursor.getUTCFullYear(), cursor.getUTCMonth() + direction, 1));
+    } else {
+      setCursor(addDays(cursor, direction * (view === "week" ? 7 : 1)));
+    }
+  }
+
+  function goToday() {
+    const current = dateInTimezone(new Date(), timezone);
+    setCursor(
+      view === "month"
+        ? dateOnly(current.getUTCFullYear(), current.getUTCMonth(), 1)
+        : current
+    );
+  }
 
   return (
     <div className="stack">
       <PageHeader
         title="Calendar"
-        subtitle="Scheduled campaigns by day, in your local timezone."
+        subtitle={`Scheduled campaigns in ${timezone}.`}
         actions={
-          <div className="row gap">
-            <Button
-              variant="secondary"
-              aria-label="Previous month"
-              onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() - 1, 1))}
-            >
-              ←
-            </Button>
-            <Button
-              variant="secondary"
-              onClick={() => setCursor(new Date(today.getFullYear(), today.getMonth(), 1))}
-              disabled={
-                cursor.getFullYear() === today.getFullYear() &&
-                cursor.getMonth() === today.getMonth()
-              }
-            >
-              Today
-            </Button>
-            <Button
-              variant="secondary"
-              aria-label="Next month"
-              onClick={() => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + 1, 1))}
-            >
-              →
-            </Button>
+          <div className="row gap wrap">
+            <div className="row gap" aria-label="Calendar view">
+              {(["day", "week", "month"] as const).map((option) => (
+                <Button
+                  key={option}
+                  variant={view === option ? "primary" : "secondary"}
+                  aria-pressed={view === option}
+                  onClick={() => setView(option)}
+                >
+                  {option[0].toUpperCase() + option.slice(1)}
+                </Button>
+              ))}
+            </div>
+            <div className="row gap">
+              <Button variant="secondary" aria-label={`Previous ${view}`} onClick={() => navigate(-1)}>
+                ←
+              </Button>
+              <Button variant="secondary" onClick={goToday}>
+                Today
+              </Button>
+              <Button variant="secondary" aria-label={`Next ${view}`} onClick={() => navigate(1)}>
+                →
+              </Button>
+            </div>
           </div>
         }
       />
 
+      {settings.error ? <ErrorBox message={settings.error} /> : null}
       {error ? <ErrorBox message={error} /> : null}
 
-      <Card title={monthLabel} busy={loading && Boolean(data)}>
+      <Card title={label} busy={loading && Boolean(data)}>
         {loading && !data ? (
           <Spinner label="Loading calendar…" />
         ) : (
           <div className="calendar-scroll">
-            <div className="calendar-grid">
-              {WEEKDAYS.map((day) => (
-                <div key={day} className="calendar-head">
-                  {day}
-                </div>
-              ))}
-              {grid.map((day) => {
-                const entries = byDay.get(dayKey(day)) ?? [];
-                const outside = day.getMonth() !== cursor.getMonth();
-                const isToday = dayKey(day) === dayKey(today);
+            <div
+              className="calendar-grid"
+              style={{
+                gridTemplateColumns: `repeat(${view === "day" ? 1 : 7}, minmax(0, 1fr))`,
+                minWidth: view === "day" ? 0 : undefined,
+              }}
+            >
+              {view !== "day"
+                ? (view === "month" ? WEEKDAYS : days.map((day) =>
+                    day.toLocaleDateString(undefined, {
+                      weekday: "short",
+                      month: "short",
+                      day: "numeric",
+                      timeZone: "UTC",
+                    })
+                  )).map((day, index) => (
+                    <div key={`${day}-${index}`} className="calendar-head">
+                      {day}
+                    </div>
+                  ))
+                : null}
+              {days.map((day) => {
+                const entries = byDay.get(dateKey(day)) ?? [];
+                const outside = view === "month" && day.getUTCMonth() !== cursor.getUTCMonth();
+                const isToday = dateKey(day) === dateKey(today);
                 return (
                   <div
-                    key={day.toISOString()}
-                    className={`calendar-day${outside ? " outside" : ""}${
-                      isToday ? " today" : ""
-                    }`}
+                    key={dateKey(day)}
+                    className={`calendar-day${outside ? " outside" : ""}${isToday ? " today" : ""}`}
                     aria-current={isToday ? "date" : undefined}
+                    style={view === "day" ? { minHeight: 300 } : undefined}
                   >
-                    <span className="calendar-date">{day.getDate()}</span>
+                    <span className="calendar-date">
+                      {view === "day"
+                        ? day.toLocaleDateString(undefined, {
+                            dateStyle: "full",
+                            timeZone: "UTC",
+                          })
+                        : day.getUTCDate()}
+                    </span>
                     {entries.map((entry) => (
                       <span
                         key={entry.id}
                         className="calendar-chip"
-                        title={`${entry.name} · ${formatDateTime(
-                          entry.scheduled_at
-                        )} · ${humanize(entry.status)}`}
+                        title={`${entry.name} · ${formatDateTime(entry.scheduled_at, timezone)} · ${humanize(entry.status)}`}
                       >
                         <time dateTime={entry.scheduled_at}>
                           {new Date(entry.scheduled_at).toLocaleTimeString(undefined, {
+                            timeZone: timezone,
                             hour: "2-digit",
                             minute: "2-digit",
                           })}
@@ -147,38 +246,44 @@ export default function CalendarPage() {
                 );
               })}
             </div>
-            {data && data.entries.length === 0 ? (
+            {data && days.every((day) => (byDay.get(dateKey(day)) ?? []).length === 0) ? (
               <p className="muted" style={{ marginTop: 12, fontSize: "0.86rem" }}>
-                No campaigns scheduled this month.
+                No campaigns scheduled in this {view}.
               </p>
             ) : null}
           </div>
         )}
       </Card>
 
-      {data && data.entries.length > 0 ? (
-        <Card title="This month">
+      {data && days.some((day) => (byDay.get(dateKey(day)) ?? []).length > 0) ? (
+        <Card title={`Campaigns · ${view}`}>
           <div className="table-wrap">
             <table className="table">
               <thead>
                 <tr>
                   <th>Campaign</th>
-                  <th>Scheduled</th>
+                  <th>Scheduled ({timezone})</th>
                   <th>Status</th>
                   <th>Destinations</th>
                 </tr>
               </thead>
               <tbody>
-                {data.entries.map((entry) => (
-                  <tr key={entry.id}>
-                    <td>{entry.name}</td>
-                    <td>{formatDateTime(entry.scheduled_at)}</td>
-                    <td>
-                      <StatusBadge status={entry.status} />
-                    </td>
-                    <td>{entry.target_count}</td>
-                  </tr>
-                ))}
+                {data.entries
+                  .filter((entry) => {
+                    const parts = zonedDateParts(new Date(entry.scheduled_at), timezone);
+                    const key = dateKey(dateOnly(parts.year, parts.month - 1, parts.day));
+                    return key >= dateKey(selectedStart) && key <= dateKey(selectedEnd);
+                  })
+                  .map((entry) => (
+                    <tr key={entry.id}>
+                      <td>{entry.name}</td>
+                      <td>{formatDateTime(entry.scheduled_at, timezone)}</td>
+                      <td>
+                        <StatusBadge status={entry.status} />
+                      </td>
+                      <td>{entry.target_count}</td>
+                    </tr>
+                  ))}
               </tbody>
             </table>
           </div>
