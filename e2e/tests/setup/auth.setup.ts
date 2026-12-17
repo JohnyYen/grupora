@@ -28,6 +28,9 @@ setup("owner session (setup on a clean database or login)", async ({ page, reque
 
   await expect(page).toHaveURL(/\/overview/);
   await expect(page.getByRole("heading", { name: "Overview", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Getting started with campaigns" })
+  ).toBeVisible();
 
   fs.mkdirSync(path.dirname(AUTH_FILE), { recursive: true });
   await page.context().storageState({ path: AUTH_FILE });

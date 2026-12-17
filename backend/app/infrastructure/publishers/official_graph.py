@@ -107,10 +107,10 @@ class OfficialGraphAdapter:
                     f"{base}/{page_id}/feed",
                     data={**payload, "access_token": token},
                 )
-        except httpx.ConnectError as exc:
+        except httpx.ConnectError:
             return PublishResult(
                 outcome=PublishOutcome.FAILED,
-                message=f"Could not connect to the Graph API: {exc}",
+                message="Could not connect to the Facebook Graph API",
                 retryable=True,
             )
         except httpx.TimeoutException:
@@ -118,10 +118,10 @@ class OfficialGraphAdapter:
                 outcome=PublishOutcome.UNKNOWN,
                 message="Graph API timed out; the post may or may not have been created",
             )
-        except httpx.HTTPError as exc:
+        except httpx.HTTPError:
             return PublishResult(
                 outcome=PublishOutcome.UNKNOWN,
-                message=f"Graph API transport error: {exc}; outcome unknown",
+                message="Facebook Graph API transport error; outcome unknown",
             )
 
         if response.status_code >= 500:
@@ -144,7 +144,12 @@ class OfficialGraphAdapter:
     @staticmethod
     def _error_message(response: httpx.Response) -> str:
         try:
-            error = response.json().get("error", {})
-            return f"Graph API error {response.status_code}: {error.get('message', 'unknown')}"
+            payload = response.json()
         except ValueError:
-            return f"Graph API error {response.status_code}"
+            payload = {}
+        error = payload.get("error", {}) if isinstance(payload, dict) else {}
+        if not isinstance(error, dict):
+            error = {}
+        if str(error.get("code")) == "190":
+            return "The Facebook Page access token is expired or invalid. Reconnect this Page."
+        return f"Facebook Graph API returned HTTP {response.status_code}"

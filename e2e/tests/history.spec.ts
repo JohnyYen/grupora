@@ -7,7 +7,7 @@ import {
   resolveTarget,
   seedCampaign,
   seedGroup,
-  seedPost,
+  seedReadyPost,
   waitForTargetStatus,
 } from "../helpers/api";
 import { unique, uniqueGroupUrl } from "../helpers/app";
@@ -15,7 +15,7 @@ import { unique, uniqueGroupUrl } from "../helpers/app";
 test("shows campaign history and exports CSV and JSON", async ({ page, request }) => {
   const token = await apiToken(request);
   const group = await seedGroup(request, token, unique("History Group"), uniqueGroupUrl());
-  const post = await seedPost(request, token, unique("History Post"), "History body.");
+  const post = await seedReadyPost(request, token, unique("History Post"), "History body.");
   const campaign = await seedCampaign(request, token, unique("History Campaign"), post.id, [
     group.id,
   ]);

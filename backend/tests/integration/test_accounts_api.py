@@ -69,11 +69,15 @@ async def test_page_token_check_with_mocked_graph(
 
     install_graph_mock(
         monkeypatch,
-        lambda request: httpx.Response(400, json={"error": {"message": "Invalid OAuth token"}}),
+        lambda request: httpx.Response(
+            400,
+            json={"error": {"code": 190, "message": "Invalid token-value for token-value"}},
+        ),
     )
     check = await client.post(f"/api/accounts/{account['id']}/check", headers=auth)
     assert check.json()["status"] == "UNAVAILABLE"
-    assert "Invalid OAuth token" in check.json()["message"]
+    assert "expired or invalid" in check.json()["message"]
+    assert "token-value" not in check.text
 
     disconnected = await client.post(f"/api/accounts/{account['id']}/disconnect", headers=auth)
     assert disconnected.json()["connection_status"] == "DISCONNECTED"

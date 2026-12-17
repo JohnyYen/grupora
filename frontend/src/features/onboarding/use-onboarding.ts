@@ -2,55 +2,70 @@
 
 import { useCallback, useEffect, useState } from "react";
 
-export type OnboardingStatus = "dismissed" | "completed";
+import { api } from "@/lib/api";
 
-interface OnboardingState {
-  status: OnboardingStatus;
-  at: string;
+interface CampaignOnboardingState {
+  dismissed: boolean;
 }
 
-const STORAGE_KEY = "grupora.onboarding.campaigns.v1";
-
-function readState(): OnboardingState | null {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<OnboardingState> | null;
-    if (parsed?.status !== "dismissed" && parsed?.status !== "completed") return null;
-    return { status: parsed.status, at: parsed.at ?? "" };
-  } catch {
-    // Corrupt or unavailable storage: treat it as a fresh guide.
-    return null;
+function parseState(value: unknown): CampaignOnboardingState {
+  if (
+    typeof value !== "object" ||
+    value === null ||
+    !("dismissed" in value) ||
+    typeof value.dismissed !== "boolean"
+  ) {
+    throw new Error("Invalid campaign onboarding state");
   }
+  return { dismissed: value.dismissed };
 }
 
 export function useCampaignOnboarding() {
-  const [state, setState] = useState<OnboardingState | null>(null);
+  const [dismissed, setDismissed] = useState(false);
   const [ready, setReady] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    setState(readState());
-    setReady(true);
+    let active = true;
+
+    async function load() {
+      try {
+        const state = parseState(await api<unknown>("/onboarding/campaigns"));
+        if (active) setDismissed(state.dismissed);
+      } catch {
+        if (active) {
+          setDismissed(false);
+          setError("Could not load the saved guide status. The guide is shown by default.");
+        }
+      } finally {
+        if (active) setReady(true);
+      }
+    }
+
+    void load();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const persist = useCallback((status: OnboardingStatus) => {
-    const next: OnboardingState = { status, at: new Date().toISOString() };
-    setState(next);
+  const dismiss = useCallback(async () => {
+    setError(null);
     try {
-      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      const state = parseState(
+        await api<unknown>("/onboarding/campaigns", {
+          method: "PUT",
+          json: { dismissed: true },
+        })
+      );
+      setDismissed(state.dismissed);
     } catch {
-      // Private mode or quota: keep the in-memory state for this session.
+      setError("Could not save dismissal. The guide remains available.");
     }
   }, []);
 
-  const dismiss = useCallback(() => persist("dismissed"), [persist]);
-  const complete = useCallback(() => persist("completed"), [persist]);
-
   return {
-    ready,
-    hidden: !ready || state !== null,
-    status: state?.status ?? null,
+    hidden: !ready || dismissed,
+    error,
     dismiss,
-    complete,
   };
 }
