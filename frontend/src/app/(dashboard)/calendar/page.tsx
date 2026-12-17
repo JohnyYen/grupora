@@ -290,7 +290,7 @@ export default function CalendarPage() {
                       <td>
                         <StatusBadge status={entry.status} />
                       </td>
-                      <td>{entry.target_count}</td>
+                      <td>{new Intl.NumberFormat(locale).format(entry.target_count)}</td>
                     </tr>
                   ))}
               </tbody>

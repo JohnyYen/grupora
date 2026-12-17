@@ -148,7 +148,7 @@ export default function OverviewPage() {
                   <div>
                     <div>{localizedSystemText(locale, humanize(entry.action.replaceAll(".", " · ")))}</div>
                     <div className="muted" style={{ fontSize: "0.78rem" }}>
-                      {localizedSystemText(locale, entry.entity_type)} · {formatDateTime(entry.created_at, undefined, locale)}
+                      {localizedSystemText(locale, humanize(entry.entity_type))} · {formatDateTime(entry.created_at, undefined, locale)}
                     </div>
                   </div>
                 </div>

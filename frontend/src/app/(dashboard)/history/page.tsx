@@ -176,10 +176,10 @@ export default function HistoryPage() {
                       <td>
                         <StatusBadge status={campaign.status} />
                       </td>
-                      <td>{campaign.progress.total}</td>
-                      <td>{campaign.progress.published}</td>
-                      <td>{campaign.progress.failed}</td>
-                      <td>{campaign.progress.unknown + campaign.progress.requires_action}</td>
+                      <td>{new Intl.NumberFormat(locale).format(campaign.progress.total)}</td>
+                      <td>{new Intl.NumberFormat(locale).format(campaign.progress.published)}</td>
+                      <td>{new Intl.NumberFormat(locale).format(campaign.progress.failed)}</td>
+                      <td>{new Intl.NumberFormat(locale).format(campaign.progress.unknown + campaign.progress.requires_action)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -215,7 +215,7 @@ export default function HistoryPage() {
                     </span>
                   </div>
                   <div className="muted" style={{ fontSize: "0.78rem" }}>
-                    {localizedSystemText(locale, entry.entity_type)}
+                    {localizedSystemText(locale, humanize(entry.entity_type))}
                     {entry.entity_id ? ` · ${entry.entity_id.slice(0, 8)}` : ""}
                     {Object.keys(entry.metadata).length > 0
                       ? ` · ${JSON.stringify(entry.metadata).slice(0, 140)}`

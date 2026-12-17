@@ -50,8 +50,16 @@ export function plural(
 }
 
 export function localizedSystemText(locale: Locale, text: string): string {
-  if (!Object.hasOwn(en, text)) return text;
-  return translate(locale, text as MessageId);
+  if (Object.hasOwn(en, text)) return translate(locale, text as MessageId);
+  if (text.includes(" · ")) {
+    return text
+      .split(" · ")
+      .map((part) =>
+        Object.hasOwn(en, part) ? translate(locale, part as MessageId) : part
+      )
+      .join(" · ");
+  }
+  return text;
 }
 
 export function apiErrorMessage(

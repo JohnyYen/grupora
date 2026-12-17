@@ -16,7 +16,7 @@ function GuideSteps() {
         <div>
           <strong>{t("Register your groups")}</strong>
           <p className="muted">
-            {t("Add every Facebook group or page you publish to in")}{" "}
+            {t("Add every Facebook group or page you publish to")}{" "}
             <Link href="/groups">{t("Groups")}</Link>{t(". Only active destinations can be picked when you build a campaign.")}
           </p>
         </div>
@@ -66,26 +66,25 @@ export function CampaignOnboardingCard({
   onDismiss: () => void;
   onCreate: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <Card className="onboarding-card">
       <div className="onboarding-head">
         <div>
-          <h2>Getting started with campaigns</h2>
-          <p className="muted">
-            From an empty workspace to your first scheduled post, in four steps.
-          </p>
+          <h2>{t("Getting started with campaigns")}</h2>
+          <p className="muted">{t("From an empty workspace to your first scheduled post, in four steps.")}</p>
         </div>
-        <button className="icon-button" onClick={onDismiss} aria-label="Dismiss guide">
+        <button className="icon-button" onClick={onDismiss} aria-label={t("Dismiss guide")}>
           ✕
         </button>
       </div>
       <GuideSteps />
       <div className="onboarding-foot">
         <Button variant="ghost" small onClick={onDismiss}>
-          Dismiss
+          {t("Dismiss")}
         </Button>
         <Button small onClick={onCreate}>
-          Create a campaign
+          {t("Create a campaign")}
         </Button>
       </div>
     </Card>
@@ -101,17 +100,18 @@ export function CampaignOnboardingModal({
   onClose: () => void;
   onCreate: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <Modal
       open={open}
-      title="How campaigns work"
+      title={t("How campaigns work")}
       onClose={onClose}
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>
             Close
           </Button>
-          <Button onClick={onCreate}>Create a campaign</Button>
+          <Button onClick={onCreate}>{t("Create a campaign")}</Button>
         </>
       }
     >

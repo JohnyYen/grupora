@@ -287,7 +287,7 @@ export default function ExecutionsPage() {
                       <td>
                         <StatusBadge status={target.status} />
                       </td>
-                      <td>{target.attempt_count}</td>
+                      <td>{new Intl.NumberFormat(locale).format(target.attempt_count)}</td>
                       <td className="cell-error" title={target.last_error ?? undefined}>
                         {target.last_error ? localizedSystemText(locale, target.last_error) : "—"}
                       </td>
@@ -379,11 +379,11 @@ export default function ExecutionsPage() {
         {packageError ? <ErrorBox message={packageError} /> : null}
         {packageTarget?.status === "UNKNOWN" ? (
             <Notice tone="error">
-            Publication outcome is unknown. This post may already be live. Check the destination before publishing again; only mark it failed after confirming the post is absent.
+            {t("Publication outcome is unknown. This post may already be live. Check the destination before publishing again; only mark it failed after confirming the post is absent.")}
           </Notice>
         ) : packageTarget?.status === "REQUIRES_ACTION" ? (
           <Notice tone="info">
-            Publish this approved package at the destination, then record whether it was published or failed.
+            {t("Publish this approved package at the destination, then record whether it was published or failed.")}
           </Notice>
         ) : null}
         {!packageData ? (
@@ -424,8 +424,8 @@ export default function ExecutionsPage() {
               <Button variant="secondary" small onClick={() => copyText(packageData.text)}>
                 {copied ? "Copied ✓" : "Copy text"}
               </Button>
-              <span className="muted" style={{ fontSize: "0.8rem" }}>
-                Title: {packageData.title || "—"}
+                <span className="muted" style={{ fontSize: "0.8rem" }}>
+                {t("Title: {title}", { title: packageData.title || "—" })}
               </span>
             </div>
 
@@ -461,11 +461,11 @@ export default function ExecutionsPage() {
             (packageTarget.status === "UNKNOWN" ||
               packageTarget.status === "REQUIRES_ACTION") ? (
               <Field label="Resolution note" hint="Recorded in the history with your decision.">
-                <Textarea
+                  <Textarea
                   style={{ minHeight: 60 }}
                   value={resolveNote}
                   onChange={(event) => setResolveNote(event.target.value)}
-                  placeholder="e.g. checked the group, nothing was published"
+                  placeholder={t("e.g. checked the group, nothing was published")}
                 />
               </Field>
             ) : null}
@@ -504,7 +504,7 @@ export default function ExecutionsPage() {
               </div>
               <div>
                 <div className="field-label">{t("Attempts")}</div>
-                {detailsTarget.attempt_count}
+                {new Intl.NumberFormat(locale).format(detailsTarget.attempt_count)}
               </div>
             </div>
             {detailsTarget.last_error ? (
@@ -547,8 +547,8 @@ export default function ExecutionsPage() {
                     <tbody>
                       {attempts.map((attempt) => (
                         <tr key={attempt.id}>
-                          <td>{attempt.attempt_number}</td>
-                          <td>{attempt.adapter}</td>
+                          <td>{new Intl.NumberFormat(locale).format(attempt.attempt_number)}</td>
+                          <td>{localizedSystemText(locale, attempt.adapter)}</td>
                           <td>
                             <StatusBadge status={attempt.status} />
                           </td>
@@ -589,12 +589,12 @@ export default function ExecutionsPage() {
         {packageError ? <ErrorBox message={packageError} /> : null}
         {packageTarget?.status === "UNKNOWN" ? (
           confirmOutcome === "PUBLISHED" ? (
-            <p>Confirm that you found this post on the destination and are recording it as published.</p>
+                    <p>{t("Confirm that you found this post on the destination and are recording it as published.")}</p>
           ) : (
-            <p>Confirm that you checked the destination and the post is absent. Marking it failed makes retry possible.</p>
+                    <p>{t("Confirm that you checked the destination and the post is absent. Marking it failed makes retry possible.")}</p>
           )
         ) : (
-          <p>Confirm this is the outcome you want to record for the destination.</p>
+          <p>{t("Confirm this is the outcome you want to record for the destination.")}</p>
         )}
       </Modal>
     </div>

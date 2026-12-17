@@ -73,6 +73,9 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     document.documentElement.lang = locale;
+    document
+      .querySelector('meta[name="description"]')
+      ?.setAttribute("content", translate(locale, "One post. Every community. One place."));
     const title = PAGE_TITLES[pathname];
     document.title = title ? `${translate(locale, title)} | Grupora` : "Grupora";
   }, [locale, pathname]);

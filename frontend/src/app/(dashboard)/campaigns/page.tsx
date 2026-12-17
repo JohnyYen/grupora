@@ -328,14 +328,14 @@ export default function CampaignsPage() {
 
       <div className="toolbar">
         <Select
-          aria-label="Filter campaigns by status"
+          aria-label={t("Filter campaigns by status")}
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | CampaignStatus);
             setPage(1);
           }}
         >
-          <option value="">All statuses</option>
+          <option value="">{t("All statuses")}</option>
           {["SCHEDULED", "RUNNING", "COMPLETED", "PARTIAL", "FAILED", "CANCELLED"].map(
             (status) => (
               <option key={status} value={status}>
@@ -390,11 +390,11 @@ export default function CampaignsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>Scheduled</th>
-                    <th>Status</th>
-                    <th>Progress</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
+                    <th>{t("Name")}</th>
+                    <th>{t("Scheduled")}</th>
+                    <th>{t("Status")}</th>
+                    <th>{t("Progress")}</th>
+                    <th style={{ textAlign: "right" }}>{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -406,7 +406,7 @@ export default function CampaignsPage() {
                           {plural(locale, campaign.targets.length, "{count} destination", "{count} destinations")} · {displayTimezone}
                         </div>
                       </td>
-                      <td>{formatDateTime(campaign.scheduled_at, displayTimezone)}</td>
+                      <td>{formatDateTime(campaign.scheduled_at, displayTimezone, locale)}</td>
                       <td>
                         <StatusBadge status={campaign.status} />
                       </td>
@@ -540,8 +540,8 @@ export default function CampaignsPage() {
               <div className="stack" style={{ gap: 8 }}>
                 <div className="row gap wrap">
                   <Input
-                    aria-label="Search active destination groups"
-                    placeholder="Search active groups…"
+                    aria-label={t("Search active destination groups")}
+                    placeholder={t("Search active groups…")}
                     value={groupSearch}
                     onChange={(event) => setGroupSearch(event.target.value)}
                     style={{ flex: "1 1 220px" }}
@@ -610,7 +610,7 @@ export default function CampaignsPage() {
                   </label>
                 ))}
                 {filteredGroups.length === 0 ? (
-                  <span className="muted">No active groups match this search.</span>
+                  <span className="muted">{t("No active groups match this search.")}</span>
                 ) : null}
                 </div>
               </div>
@@ -618,7 +618,7 @@ export default function CampaignsPage() {
           </Field>
 
           {scheduleIsPast ? (
-            <Notice tone="error">Choose a future date and time in {timezone}.</Notice>
+            <Notice tone="error">{t("Choose a future date and time in {timezone}.", { timezone })}</Notice>
           ) : null}
 
           {builderError ? <ErrorBox message={builderError} /> : null}
@@ -630,11 +630,11 @@ export default function CampaignsPage() {
             </Notice>
             <div className="row spread wrap gap">
               <div>
-                <div className="field-label">Campaign</div>
+                <div className="field-label">{t("Campaign")}</div>
                 <strong>{name || t("Untitled campaign")}</strong>
               </div>
               <div>
-                <div className="field-label">Scheduled</div>
+                <div className="field-label">{t("Scheduled")}</div>
                 <strong>{scheduledAt.replace("T", " ")} · {timezone}</strong>
               </div>
             </div>
@@ -662,7 +662,7 @@ export default function CampaignsPage() {
               <ul className="list-plain">
                 {selectedGroupItems.map((group) => (
                   <li key={group.id} className="list-row">
-                    {group.name} <span className="muted">· {group.target_kind.toLowerCase()}</span>
+                    {group.name} <span className="muted">· {localizedSystemText(locale, group.target_kind === "GROUP" ? "Facebook Group" : "Facebook Page")}</span>
                   </li>
                 ))}
               </ul>
@@ -711,7 +711,7 @@ export default function CampaignsPage() {
             <div className="row gap wrap">
               <Input
                 type="datetime-local"
-                aria-label="New scheduled date and time"
+                aria-label={t("New scheduled date and time")}
                 min={toDateTimeLocalInTimezone(new Date(), displayTimezone)}
                 value={rescheduleAt}
                 onChange={(event) => setRescheduleAt(event.target.value)}
@@ -750,10 +750,10 @@ export default function CampaignsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Group</th>
-                    <th>Status</th>
-                    <th>Attempts</th>
-                    <th>Last error</th>
+                    <th>{t("Group")}</th>
+                    <th>{t("Status")}</th>
+                    <th>{t("Attempts")}</th>
+                    <th>{t("Last error")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -771,9 +771,9 @@ export default function CampaignsPage() {
                       <td>
                         <StatusBadge status={target.status} />
                       </td>
-                      <td>{target.attempt_count}</td>
+                      <td>{new Intl.NumberFormat(locale).format(target.attempt_count)}</td>
                       <td className="cell-error" title={target.last_error ?? undefined}>
-                        {target.last_error ?? "—"}
+                        {target.last_error ? localizedSystemText(locale, target.last_error) : "—"}
                       </td>
                     </tr>
                   ))}

@@ -20,7 +20,7 @@ Deliver the acceptance criteria in [GitHub issue #5](https://github.com/JohnyYen
 - Use a small typed client-side dictionary/context rather than introducing a routing-level locale segment or a new i18n dependency. The app is a private single-owner dashboard, so URL locale routing would add complexity without a public localized route requirement.
 - Store the explicitly saved language in the existing tenant `app_settings` key/value facility as an optional `language` (`en` or `es`) field. `null` means no explicit server preference, allowing localStorage and browser detection to work. A locale selected in Settings applies immediately and is included in the existing Save settings request.
 - Keep localStorage as an immediate local preference and startup fallback. An authenticated settings response supersedes it when it contains a valid explicit language.
-- Translation catalogs use stable, typed message IDs with English source fallback. Interpolation and plural branches are explicit APIs; user-provided strings are passed through as data and are not catalog-translated.
+- Translation catalogs use English source strings as typed message keys with English fallback. Interpolation and plural branches are explicit APIs; user-provided strings are passed through as data and are not catalog-translated.
 - The backend continues returning canonical English `detail` values. `AppError.code` values are the stable localization contract; the frontend maps known codes/validation types to localized safe messages and uses localized status-based fallback text for unknown errors rather than displaying unlocalized raw details.
 - Server/API dates remain ISO/UTC. Presentation formatting takes the active locale and, where applicable, the configured IANA timezone.
 

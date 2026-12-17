@@ -20,8 +20,9 @@ import {
   Textarea,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { errorMessage, formatBytes, formatDateTime } from "@/lib/format";
+import { errorMessage, formatBytes, formatDateTime, humanize } from "@/lib/format";
 import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type { Post, PostPage, PostStatus } from "@/lib/types";
 
@@ -194,7 +195,7 @@ export default function PostsPage() {
   }
 
   async function remove(post: Post) {
-    if (!window.confirm(t('Delete "{name}"?', { name: post.title })))
+    if (!window.confirm(t('Delete post "{name}"? Posts used by campaigns cannot be deleted.', { name: post.title })))
       return;
     setBusy({ id: post.id, action: "delete" });
     setNotice(null);
@@ -304,7 +305,7 @@ export default function PostsPage() {
                             {post.content.length > 90 ? "…" : ""}
                           </div>
                         </td>
-                        <td>{post.content_type.replaceAll("_", " ")}</td>
+                        <td>{localizedSystemText(locale, humanize(post.content_type))}</td>
                         <td>{post.media.length}</td>
                         <td>
                           <StatusBadge status={post.status} />
@@ -388,9 +389,9 @@ export default function PostsPage() {
                   value={postStatus}
                   onChange={(event) => setPostStatus(event.target.value as PostStatus)}
                 >
-                  <option value="DRAFT">Draft</option>
-                  <option value="READY">Ready</option>
-                  <option value="ARCHIVED">Archived</option>
+                  <option value="DRAFT">{t("Draft")}</option>
+                  <option value="READY">{t("Ready")}</option>
+                  <option value="ARCHIVED">{t("Archived")}</option>
                 </Select>
               </Field>
             ) : null}
@@ -429,7 +430,7 @@ export default function PostsPage() {
                           alt={asset.file_name}
                         />
                         <span className="muted" style={{ fontSize: "0.72rem" }}>
-                          {formatBytes(asset.file_size)}
+                          {formatBytes(asset.file_size, locale)}
                         </span>
                         <Button
                           variant="danger"
@@ -452,7 +453,7 @@ export default function PostsPage() {
                   disabled={uploading}
                   aria-label={t("Upload images")}
                 />
-                {uploading ? <span className="muted">Uploading…</span> : null}
+                {uploading ? <span className="muted">{t("Uploading…")}</span> : null}
               </div>
             </Field>
           ) : (

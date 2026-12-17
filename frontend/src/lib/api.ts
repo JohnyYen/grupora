@@ -1,4 +1,3 @@
-import { formatApiDetail } from "@/lib/format";
 import { apiErrorMessage, readStoredLocale, resolveLocale } from "@/lib/i18n";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
@@ -65,7 +64,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, { ...options, headers, body });
-  } catch (error) {
+  } catch {
     const locale = resolveLocale({
       stored: typeof window === "undefined" ? null : readStoredLocale(window.localStorage),
       navigator: typeof window === "undefined" ? null : window.navigator.language,
@@ -88,7 +87,7 @@ export async function apiBlob(path: string): Promise<Blob> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, { headers });
-  } catch (error) {
+  } catch {
     const locale = resolveLocale({
       stored: typeof window === "undefined" ? null : readStoredLocale(window.localStorage),
       navigator: typeof window === "undefined" ? null : window.navigator.language,

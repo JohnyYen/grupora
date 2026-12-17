@@ -43,6 +43,7 @@ test("catalogs cover every English message and Spanish overrides are valid", () 
   assert.deepEqual(Object.keys(MESSAGE_CATALOGS.en).sort(), MESSAGE_IDS.slice().sort());
   assert.deepEqual(Object.keys(MESSAGE_CATALOGS.es).sort(), MESSAGE_IDS.slice().sort());
   assert.deepEqual(Object.keys(english).sort(), MESSAGE_IDS.slice().sort());
+  assert.deepEqual(Object.keys(spanish).sort(), Object.keys(english).sort());
   for (const [id, message] of Object.entries(spanish)) {
     assert.equal(typeof message, "string", `${id} must be a string`);
     assert.ok(id in english, `${id} must exist in English`);

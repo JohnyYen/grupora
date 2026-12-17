@@ -161,7 +161,7 @@ function AccountsCard() {
                 return (
                   <tr key={account.id}>
                     <td>{account.account_name}</td>
-                    <td>{account.connection_type}</td>
+                    <td>{localizedSystemText(locale, account.connection_type === "SESSION" ? "Session (manual assist)" : "Page access token (official API)")}</td>
                     <td>
                       <StatusBadge status={account.connection_status} />
                     </td>
@@ -213,8 +213,8 @@ function AccountsCard() {
           </Field>
           <Field label="Connection type">
             <Select value={type} onChange={(event) => setType(event.target.value as ConnectionType)}>
-              <option value="SESSION">Session (manual assist)</option>
-              <option value="PAGE_TOKEN">Page access token (official API)</option>
+              <option value="SESSION">{t("Session (manual assist)")}</option>
+              <option value="PAGE_TOKEN">{t("Page access token (official API)")}</option>
             </Select>
           </Field>
         </div>
@@ -363,7 +363,7 @@ export default function SettingsPage() {
             <div className="form-grid-2">
               <Field label="Notifications">
                 {Object.keys(notifications).length === 0 ? (
-                  <span className="muted">No notification options available.</span>
+                  <span className="muted">{t("No notification options available.")}</span>
                 ) : (
                   <div className="checkbox-list">
                     {Object.entries(notifications).map(([key, value]) => (
@@ -383,7 +383,7 @@ export default function SettingsPage() {
               </Field>
               <Field label="Adapters">
                 {Object.keys(adapterParams).length === 0 ? (
-                  <span className="muted">No adapter options available.</span>
+                  <span className="muted">{t("No adapter options available.")}</span>
                 ) : (
                   <div className="checkbox-list">
                     {Object.entries(adapterParams).map(([key, value]) => (
@@ -405,17 +405,19 @@ export default function SettingsPage() {
 
             <div className="form-grid-2">
               <div>
-                <div className="field-label">Storage</div>
+                <div className="field-label">{t("Storage")}</div>
                 <span className="muted">
                   {data.storage.media_root} · {t("max {size} per file", { size: formatBytes(data.storage.max_bytes, locale) })}
                 </span>
               </div>
               <div>
-                <div className="field-label">Scheduler</div>
+                <div className="field-label">{t("Scheduler")}</div>
                 <span className="muted">
                   {t(data.scheduler.running ? "running" : "stopped")} · {t("every {seconds}s · adapters: {adapters}", {
                     seconds: new Intl.NumberFormat(locale).format(data.scheduler.interval_seconds),
-                    adapters: data.adapters.join(", "),
+                    adapters: data.adapters
+                      .map((adapter) => localizedSystemText(locale, adapter))
+                      .join(", "),
                   })}
                 </span>
               </div>

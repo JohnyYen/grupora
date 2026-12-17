@@ -186,7 +186,6 @@ export default function GroupsPage() {
 
       <div className="toolbar">
         <Input
-          placeholder="Search by name or URL…"
           placeholder={t("Search by name or URL…")}
           aria-label={t("Search groups")}
           value={search}
