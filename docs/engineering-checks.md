@@ -22,12 +22,14 @@ The checks are intended to catch correctness defects and unsafe edits, not enfor
 | Fast | `uv run ruff check app tests` | Undefined names, unused imports/variables, invalid Python constructs, and related high-signal errors. |
 | Fast | `uv run ruff format --check app tests` | Python formatting drift without rewriting files. |
 | Fast | `uv run pytest -q` | Backend unit and API integration regressions using the default temporary SQLite database. |
-| Fast | `npm run lint` | Next.js and React correctness/accessibility hazards covered by the recommended core-web-vitals rules. |
+| Fast | `npm run lint` | Next.js core-web-vitals and TypeScript rules for React correctness/accessibility, excluding two rules that currently flag established data-loading patterns (see below). |
 | Fast | `npm run typecheck` | TypeScript contract and type errors under the existing strict compiler settings. |
 | Full | `npm run build` | Production compilation and Next.js build-time errors. |
 | Full | `npm test` | Browser-visible application flows against a disposable PostgreSQL database. |
 
 The fast tier is the default for tight edit/test loops. The full tier is used before merging and in CI. Backend PostgreSQL-specific tests are not part of CI's fast tier; the E2E tier exercises a real PostgreSQL service.
+
+The frontend uses the Next.js core-web-vitals and TypeScript presets. The `react-hooks/set-state-in-effect` and `react-hooks/refs` rules are temporarily disabled because the existing async-data synchronization and latest-callback-ref patterns produce 11 diagnostics across the UI. Re-enable them when those patterns can be refactored separately; do not broaden the exclusions.
 
 ## Running checks
 
@@ -47,6 +49,8 @@ scripts/check.sh --all    # fast checks, production build, and Playwright E2E
 ```
 
 `--all` uses the E2E suite's default database, `grupora_e2e` on localhost:5432, unless `E2E_DATABASE_URL` is set. The test bootstrap resets that database's `public` schema; never point it at a shared or production database. Start a local PostgreSQL service before using `--all`.
+
+If the E2E API or web ports are occupied, override them with `E2E_API_PORT` and `E2E_WEB_PORT`; both ports are also used by the E2E test helpers.
 
 CI installs pinned/locked dependencies and Chromium, starts a dedicated PostgreSQL 16 service, and runs `scripts/check.sh --all`.
 
