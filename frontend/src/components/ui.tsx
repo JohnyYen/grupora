@@ -335,7 +335,7 @@ export function Pagination({
           {t("Previous")}
         </Button>
         <span className="muted">
-          {page} / {Math.max(pages, 1)}
+          {new Intl.NumberFormat(locale).format(page)} / {new Intl.NumberFormat(locale).format(Math.max(pages, 1))}
         </span>
         <Button
           variant="secondary"

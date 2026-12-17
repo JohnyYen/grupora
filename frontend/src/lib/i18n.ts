@@ -69,6 +69,7 @@ export function apiErrorMessage(
 ): string {
   const byCode: Record<string, MessageId> = {
     NETWORK_ERROR: "A network error prevented the request. Check your connection and try again.",
+    invalid_credentials: "Invalid email or password",
     authentication_error: "You are not authorized. Sign in again.",
     permission_denied: "You do not have permission to perform this action.",
     not_found: "The requested item could not be found.",

@@ -569,7 +569,7 @@ export default function ExecutionsPage() {
 
       <Modal
         open={confirmOutcome !== null}
-        title={confirmOutcome === "PUBLISHED" ? "Confirm published outcome" : "Confirm failed outcome"}
+        title={t(confirmOutcome === "PUBLISHED" ? "Confirm published outcome" : "Confirm failed outcome")}
         onClose={() => setConfirmOutcome(null)}
         footer={
           <>
@@ -581,7 +581,7 @@ export default function ExecutionsPage() {
               loading={busyId === packageTarget?.id}
               onClick={commitResolution}
             >
-              Confirm {confirmOutcome === "PUBLISHED" ? "published" : "failed"}
+              {t(confirmOutcome === "PUBLISHED" ? "Confirm published" : "Confirm failed")}
             </Button>
           </>
         }

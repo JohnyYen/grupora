@@ -43,7 +43,7 @@ test("switches to Spanish immediately, persists it, and preserves authored group
   await page.goto("/campaigns");
   await page.getByRole("button", { name: "Cómo funciona" }).click();
   const guide = page.getByRole("dialog", { name: "Cómo funcionan las campañas" });
-  await expect(guide.getByText("Registrá tus grupos", { exact: true })).toBeVisible();
+  await expect(guide.getByText("Registra tus grupos", { exact: true })).toBeVisible();
   await expect(guide.getByRole("link", { name: "Grupos" })).toBeVisible();
 
   await page.goto("/groups");

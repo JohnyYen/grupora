@@ -3,7 +3,7 @@ const { readFileSync } = require("node:fs");
 const test = require("node:test");
 const path = require("node:path");
 
-const { MESSAGE_CATALOGS, MESSAGE_IDS, apiErrorMessage, normalizeLocale, plural, readStoredLocale, resolveLocale, storeLocale, translate } = require(process.env.I18N_TEST_BUILD);
+const { MESSAGE_CATALOGS, MESSAGE_IDS, apiErrorMessage, localizedSystemText, normalizeLocale, plural, readStoredLocale, resolveLocale, storeLocale, translate } = require(process.env.I18N_TEST_BUILD);
 const { formatBytes, formatDateTime } = require(path.join(path.dirname(process.env.I18N_TEST_BUILD), "format.js"));
 const english = JSON.parse(readFileSync(require.resolve("../src/lib/messages/en.json"), "utf8"));
 const spanish = JSON.parse(readFileSync(require.resolve("../src/lib/messages/es.json"), "utf8"));
@@ -51,10 +51,33 @@ test("catalogs cover every English message and Spanish overrides are valid", () 
   assert.equal(translate("es", "Settings"), "Configuración");
 });
 
+test("catalogs do not repeat JSON keys", () => {
+  for (const locale of ["en", "es"]) {
+    const source = readFileSync(require.resolve(`../src/lib/messages/${locale}.json`), "utf8");
+    const keys = [...source.matchAll(/^\s*"((?:\\.|[^"\\])*)"\s*:/gm)].map(([, raw]) =>
+      JSON.parse(`"${raw}"`)
+    );
+    const seen = new Set();
+    const duplicates = keys.filter((key) => {
+      if (seen.has(key)) return true;
+      seen.add(key);
+      return false;
+    });
+    assert.deepEqual(duplicates, [], `${locale} catalog has duplicate keys`);
+  }
+});
+
 test("maps stable backend error codes and HTTP fallbacks to the selected locale", () => {
-  assert.equal(apiErrorMessage("es", "authentication_error", 401), "No tenés autorización. Volvé a iniciar sesión.");
-  assert.equal(apiErrorMessage("es", undefined, 422), "Algunos valores no son válidos. Revisá el formulario e intentá de nuevo.");
+  assert.equal(apiErrorMessage("es", "authentication_error", 401), "No tienes autorización. Vuelve a iniciar sesión.");
+  assert.equal(apiErrorMessage("es", "invalid_credentials", 401), "El correo o la contraseña no son válidos");
+  assert.equal(apiErrorMessage("es", undefined, 422), "Algunos valores no son válidos. Revisa el formulario e intenta de nuevo.");
   assert.equal(apiErrorMessage("en", undefined, 500), "An unexpected server error occurred. Try again later.");
+});
+
+test("localizes known system labels but preserves user-authored text", () => {
+  assert.equal(localizedSystemText("es", "Campaign · scheduled"), "Campaña · programado");
+  const authored = "Un mensaje escrito por una persona";
+  assert.equal(localizedSystemText("es", authored), authored);
 });
 
 test("formats dates, times, and byte sizes with the selected locale", () => {

@@ -85,7 +85,8 @@ export async function seedPost(
   title: string,
   content: string
 ): Promise<Post> {
-  return api<Post>(request, token, "POST", "/posts", { title, content });
+  const draft = await api<Post>(request, token, "POST", "/posts", { title, content });
+  return api<Post>(request, token, "PATCH", `/posts/${draft.id}`, { status: "READY" });
 }
 
 export async function seedCampaign(

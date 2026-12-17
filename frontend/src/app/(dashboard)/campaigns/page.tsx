@@ -658,7 +658,7 @@ export default function CampaignsPage() {
                 </div>
               </Field>
             ) : null}
-            <Field label={`Destinations (${selectedGroupItems.length})`}>
+            <Field label={`${t("Destinations")} (${new Intl.NumberFormat(locale).format(selectedGroupItems.length)})`}>
               <ul className="list-plain">
                 {selectedGroupItems.map((group) => (
                   <li key={group.id} className="list-row">

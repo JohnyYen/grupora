@@ -306,7 +306,7 @@ export default function PostsPage() {
                           </div>
                         </td>
                         <td>{localizedSystemText(locale, humanize(post.content_type))}</td>
-                        <td>{post.media.length}</td>
+                        <td>{new Intl.NumberFormat(locale).format(post.media.length)}</td>
                         <td>
                           <StatusBadge status={post.status} />
                         </td>
