@@ -12,11 +12,12 @@ subscription.
 
 from __future__ import annotations
 
+import uuid
 from collections.abc import Sequence
 
 import sqlalchemy as sa
-from alembic import op
 
+from alembic import op
 
 revision: str = "7d3a9c2e1f45"
 down_revision: str | None = "cfb08becfefd"
@@ -69,6 +70,12 @@ _PLANS = [
         '["Multiple workspaces", "Audit export", "Dedicated support"]',
     ),
 ]
+
+
+def _sqlite() -> bool:
+    """SQLite is supported for local development; PostgreSQL remains the production target."""
+
+    return op.get_bind().dialect.name == "sqlite"
 
 
 def _backfill_tenant_from_user(table: str) -> None:
@@ -128,22 +135,42 @@ def upgrade() -> None:
     op.create_index(op.f("ix_memberships_user_id"), "memberships", ["user_id"], unique=False)
 
     # One tenant per existing user, with an OWNER membership.
-    op.execute(
-        """
-        INSERT INTO tenants (id, name, slug, created_at, updated_at)
-        SELECT gen_random_uuid(), u.email, 'tenant-' || replace(u.id::text, '-', ''),
-               now(), now()
-        FROM users AS u
-        """
-    )
-    op.execute(
-        """
-        INSERT INTO memberships (id, tenant_id, user_id, role, created_at)
-        SELECT gen_random_uuid(), t.id, u.id, 'OWNER', now()
-        FROM users AS u
-        JOIN tenants AS t ON t.slug = 'tenant-' || replace(u.id::text, '-', '')
-        """
-    )
+    if _sqlite():
+        # Uuid columns are stored as 32-char hex on SQLite, matching hex(randomblob(16)).
+        op.execute(
+            """
+            INSERT INTO tenants (id, name, slug, created_at, updated_at)
+            SELECT lower(hex(randomblob(16))), u.email,
+                   'tenant-' || replace(u.id, '-', ''),
+                   CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+            FROM users AS u
+            """
+        )
+        op.execute(
+            """
+            INSERT INTO memberships (id, tenant_id, user_id, role, created_at)
+            SELECT lower(hex(randomblob(16))), t.id, u.id, 'OWNER', CURRENT_TIMESTAMP
+            FROM users AS u
+            JOIN tenants AS t ON t.slug = 'tenant-' || replace(u.id, '-', '')
+            """
+        )
+    else:
+        op.execute(
+            """
+            INSERT INTO tenants (id, name, slug, created_at, updated_at)
+            SELECT gen_random_uuid(), u.email, 'tenant-' || replace(u.id::text, '-', ''),
+                   now(), now()
+            FROM users AS u
+            """
+        )
+        op.execute(
+            """
+            INSERT INTO memberships (id, tenant_id, user_id, role, created_at)
+            SELECT gen_random_uuid(), t.id, u.id, 'OWNER', now()
+            FROM users AS u
+            JOIN tenants AS t ON t.slug = 'tenant-' || replace(u.id::text, '-', '')
+            """
+        )
 
     # ------------------------------------------------------- tenant scoping
     for table in SCOPED_TABLES:
@@ -178,25 +205,47 @@ def upgrade() -> None:
     )
 
     for table in SCOPED_TABLES:
-        op.alter_column(table, "tenant_id", nullable=False)
+        if _sqlite():
+            # SQLite cannot ALTER columns or add FKs in place: recreate the table.
+            with op.batch_alter_table(table) as batch:
+                batch.alter_column("tenant_id", existing_type=sa.Uuid(), nullable=False)
+                batch.create_foreign_key(
+                    f"fk_{table}_tenant_id_tenants",
+                    "tenants",
+                    ["tenant_id"],
+                    ["id"],
+                    ondelete="CASCADE",
+                )
+        else:
+            op.alter_column(table, "tenant_id", nullable=False)
+            op.create_foreign_key(
+                f"fk_{table}_tenant_id_tenants",
+                table,
+                "tenants",
+                ["tenant_id"],
+                ["id"],
+                ondelete="CASCADE",
+            )
         op.create_index(f"ix_{table}_tenant_id", table, ["tenant_id"], unique=False)
-        op.create_foreign_key(
-            f"fk_{table}_tenant_id_tenants",
-            table,
-            "tenants",
-            ["tenant_id"],
-            ["id"],
-            ondelete="CASCADE",
-        )
 
-    op.drop_constraint("uq_facebook_groups_user_url", "facebook_groups", type_="unique")
-    op.create_unique_constraint(
-        "uq_facebook_groups_tenant_url", "facebook_groups", ["tenant_id", "normalized_url"]
-    )
-    op.drop_constraint("uq_app_settings_user_key", "app_settings", type_="unique")
-    op.create_unique_constraint(
-        "uq_app_settings_tenant_key", "app_settings", ["tenant_id", "key"]
-    )
+    if _sqlite():
+        with op.batch_alter_table("facebook_groups") as batch:
+            batch.drop_constraint("uq_facebook_groups_user_url", type_="unique")
+            batch.create_unique_constraint(
+                "uq_facebook_groups_tenant_url", ["tenant_id", "normalized_url"]
+            )
+        with op.batch_alter_table("app_settings") as batch:
+            batch.drop_constraint("uq_app_settings_user_key", type_="unique")
+            batch.create_unique_constraint("uq_app_settings_tenant_key", ["tenant_id", "key"])
+    else:
+        op.drop_constraint("uq_facebook_groups_user_url", "facebook_groups", type_="unique")
+        op.create_unique_constraint(
+            "uq_facebook_groups_tenant_url", "facebook_groups", ["tenant_id", "normalized_url"]
+        )
+        op.drop_constraint("uq_app_settings_user_key", "app_settings", type_="unique")
+        op.create_unique_constraint(
+            "uq_app_settings_tenant_key", "app_settings", ["tenant_id", "key"]
+        )
 
     # ------------------------------------------------------------ billing
     op.create_table(
@@ -276,37 +325,74 @@ def upgrade() -> None:
 
     # Seed plans and give every migrated tenant a free self-hosted subscription.
     for code, name, description, price, order, features in _PLANS:
-        op.execute(
-            sa.text(
-                """
-                INSERT INTO plans (id, code, name, description, price_cents, currency,
-                                   interval, features, provider_price_ids, is_active,
-                                   sort_order, created_at, updated_at)
-                VALUES (gen_random_uuid(), :code, :name, :description, :price, 'usd',
-                        'month', CAST(:features AS json), '{}'::json, true,
-                        :sort_order, now(), now())
-                """
-            ).bindparams(
-                code=code,
-                name=name,
-                description=description,
-                price=price,
-                features=features,
-                sort_order=order,
+        if _sqlite():
+            op.execute(
+                sa.text(
+                    """
+                    INSERT INTO plans (id, code, name, description, price_cents, currency,
+                                       interval, features, provider_price_ids, is_active,
+                                       sort_order, created_at, updated_at)
+                    VALUES (:id, :code, :name, :description, :price, 'usd',
+                            'month', :features, '{}', 1,
+                            :sort_order, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                    """
+                ).bindparams(
+                    id=uuid.uuid4().hex,
+                    code=code,
+                    name=name,
+                    description=description,
+                    price=price,
+                    features=features,
+                    sort_order=order,
+                )
             )
+        else:
+            op.execute(
+                sa.text(
+                    """
+                    INSERT INTO plans (id, code, name, description, price_cents, currency,
+                                       interval, features, provider_price_ids, is_active,
+                                       sort_order, created_at, updated_at)
+                    VALUES (gen_random_uuid(), :code, :name, :description, :price, 'usd',
+                            'month', CAST(:features AS json), '{}'::json, true,
+                            :sort_order, now(), now())
+                    """
+                ).bindparams(
+                    code=code,
+                    name=name,
+                    description=description,
+                    price=price,
+                    features=features,
+                    sort_order=order,
+                )
+            )
+    if _sqlite():
+        op.execute(
+            """
+            INSERT INTO subscriptions (id, tenant_id, plan_id, status, provider,
+                                       provider_customer_id, provider_subscription_id,
+                                       current_period_start, current_period_end, trial_end,
+                                       cancel_at_period_end, canceled_at, created_at, updated_at)
+            SELECT lower(hex(randomblob(16))), tenant.id, plan.id, 'ACTIVE', 'self_hosted',
+                   NULL, NULL, CURRENT_TIMESTAMP, NULL, NULL, 0, NULL,
+                   CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+            FROM tenants AS tenant
+            JOIN plans AS plan ON plan.code = 'self_hosted'
+            """
         )
-    op.execute(
-        """
-        INSERT INTO subscriptions (id, tenant_id, plan_id, status, provider,
-                                   provider_customer_id, provider_subscription_id,
-                                   current_period_start, current_period_end, trial_end,
-                                   cancel_at_period_end, canceled_at, created_at, updated_at)
-        SELECT gen_random_uuid(), tenant.id, plan.id, 'ACTIVE', 'self_hosted',
-               NULL, NULL, now(), NULL, NULL, false, NULL, now(), now()
-        FROM tenants AS tenant
-        JOIN plans AS plan ON plan.code = 'self_hosted'
-        """
-    )
+    else:
+        op.execute(
+            """
+            INSERT INTO subscriptions (id, tenant_id, plan_id, status, provider,
+                                       provider_customer_id, provider_subscription_id,
+                                       current_period_start, current_period_end, trial_end,
+                                       cancel_at_period_end, canceled_at, created_at, updated_at)
+            SELECT gen_random_uuid(), tenant.id, plan.id, 'ACTIVE', 'self_hosted',
+                   NULL, NULL, now(), NULL, NULL, false, NULL, now(), now()
+            FROM tenants AS tenant
+            JOIN plans AS plan ON plan.code = 'self_hosted'
+            """
+        )
 
 
 def downgrade() -> None:
@@ -317,17 +403,34 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_plans_code"), table_name="plans")
     op.drop_table("plans")
 
-    op.drop_constraint("uq_app_settings_tenant_key", "app_settings", type_="unique")
-    op.create_unique_constraint("uq_app_settings_user_key", "app_settings", ["user_id", "key"])
-    op.drop_constraint("uq_facebook_groups_tenant_url", "facebook_groups", type_="unique")
-    op.create_unique_constraint(
-        "uq_facebook_groups_user_url", "facebook_groups", ["user_id", "normalized_url"]
-    )
+    if _sqlite():
+        with op.batch_alter_table("app_settings") as batch:
+            batch.drop_constraint("uq_app_settings_tenant_key", type_="unique")
+            batch.create_unique_constraint("uq_app_settings_user_key", ["user_id", "key"])
+        with op.batch_alter_table("facebook_groups") as batch:
+            batch.drop_constraint("uq_facebook_groups_tenant_url", type_="unique")
+            batch.create_unique_constraint(
+                "uq_facebook_groups_user_url", ["user_id", "normalized_url"]
+            )
+    else:
+        op.drop_constraint("uq_app_settings_tenant_key", "app_settings", type_="unique")
+        op.create_unique_constraint(
+            "uq_app_settings_user_key", "app_settings", ["user_id", "key"]
+        )
+        op.drop_constraint("uq_facebook_groups_tenant_url", "facebook_groups", type_="unique")
+        op.create_unique_constraint(
+            "uq_facebook_groups_user_url", "facebook_groups", ["user_id", "normalized_url"]
+        )
 
     for table in reversed(SCOPED_TABLES):
-        op.drop_constraint(f"fk_{table}_tenant_id_tenants", table, type_="foreignkey")
         op.drop_index(f"ix_{table}_tenant_id", table_name=table)
-        op.drop_column(table, "tenant_id")
+        if _sqlite():
+            # Dropping the column recreates the table without its tenant FK.
+            with op.batch_alter_table(table) as batch:
+                batch.drop_column("tenant_id")
+        else:
+            op.drop_constraint(f"fk_{table}_tenant_id_tenants", table, type_="foreignkey")
+            op.drop_column(table, "tenant_id")
 
     op.drop_index(op.f("ix_memberships_user_id"), table_name="memberships")
     op.drop_index(op.f("ix_memberships_tenant_id"), table_name="memberships")
@@ -335,5 +438,10 @@ def downgrade() -> None:
     op.drop_index(op.f("ix_tenants_slug"), table_name="tenants")
     op.drop_table("tenants")
 
-    op.drop_column("users", "is_active")
-    op.drop_column("users", "display_name")
+    if _sqlite():
+        with op.batch_alter_table("users") as batch:
+            batch.drop_column("is_active")
+            batch.drop_column("display_name")
+    else:
+        op.drop_column("users", "is_active")
+        op.drop_column("users", "display_name")

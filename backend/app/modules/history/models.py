@@ -4,10 +4,10 @@ import uuid
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import JSON, DateTime, ForeignKey, String, Uuid
+from sqlalchemy import JSON, ForeignKey, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database.base import Base, UUIDPrimaryKeyMixin, utcnow
+from app.core.database.base import Base, UTCDateTime, UUIDPrimaryKeyMixin, utcnow
 
 
 class ActivityLog(UUIDPrimaryKeyMixin, Base):
@@ -25,4 +25,4 @@ class ActivityLog(UUIDPrimaryKeyMixin, Base):
     entity_id: Mapped[uuid.UUID | None] = mapped_column(Uuid, nullable=True)
     action: Mapped[str] = mapped_column(String(64))
     meta: Mapped[dict[str, Any]] = mapped_column("metadata", JSON, default=dict)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

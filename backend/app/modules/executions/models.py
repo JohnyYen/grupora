@@ -4,10 +4,10 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database.base import Base, UUIDPrimaryKeyMixin, utcnow
+from app.core.database.base import Base, UTCDateTime, UUIDPrimaryKeyMixin, utcnow
 
 
 class ExecutionStatus(StrEnum):
@@ -40,7 +40,7 @@ class PublishingExecution(UUIDPrimaryKeyMixin, Base):
         Enum(ExecutionStatus, native_enum=False, length=32),
         default=ExecutionStatus.PROCESSING,
     )
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    started_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
+    finished_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)
     error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
     external_reference: Mapped[str | None] = mapped_column(String(255), nullable=True)

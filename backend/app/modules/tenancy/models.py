@@ -4,10 +4,10 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String, UniqueConstraint
+from sqlalchemy import Enum, ForeignKey, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utcnow
+from app.core.database.base import Base, TimestampMixin, UTCDateTime, UUIDPrimaryKeyMixin, utcnow
 
 
 class MembershipRole(StrEnum):
@@ -43,4 +43,4 @@ class Membership(UUIDPrimaryKeyMixin, Base):
         Enum(MembershipRole, native_enum=False, length=32),
         default=MembershipRole.MEMBER,
     )
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)

@@ -4,10 +4,10 @@ import uuid
 from datetime import datetime
 from enum import StrEnum
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, String, Text
+from sqlalchemy import Enum, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from app.core.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin, utcnow
+from app.core.database.base import Base, TimestampMixin, UTCDateTime, UUIDPrimaryKeyMixin, utcnow
 
 
 class PostStatus(StrEnum):
@@ -68,6 +68,6 @@ class MediaAsset(UUIDPrimaryKeyMixin, Base):
     mime_type: Mapped[str] = mapped_column(String(127))
     file_size: Mapped[int] = mapped_column(Integer)
     checksum: Mapped[str] = mapped_column(String(64))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime(), default=utcnow)
 
     post: Mapped[Post] = relationship(back_populates="media")

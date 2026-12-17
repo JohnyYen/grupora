@@ -65,7 +65,7 @@ Generate a strong secret for `GRUPORA_SECRET_KEY`:
 openssl rand -hex 32
 ```
 
-## Local development
+## Local development (PostgreSQL via Docker)
 
 Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 20+, PostgreSQL 16+.
 
@@ -86,6 +86,58 @@ npm install
 NEXT_PUBLIC_API_URL=http://localhost:8000/api npm run dev
 ```
 
+## Local development without Docker
+
+The backend, its test suite and the frontend all run on the host with SQLite: no Docker daemon and no PostgreSQL are needed.
+
+Requirements: Python 3.12+, [uv](https://docs.astral.sh/uv/), Node 20+ (npm).
+
+```bash
+# Backend
+cd backend
+cp .env.example .env
+# In .env, point the app at a SQLite file instead of PostgreSQL:
+#   GRUPORA_DATABASE_URL=sqlite+aiosqlite:///./grupora.db
+uv sync
+
+# Apply the schema (the Alembic migrations work on SQLite too)
+GRUPORA_DATABASE_URL=sqlite+aiosqlite:///./grupora.db uv run alembic upgrade head
+
+# Run the API
+GRUPORA_DATABASE_URL=sqlite+aiosqlite:///./grupora.db uv run uvicorn app.main:app --reload --port 8000
+
+# Frontend (another terminal)
+cd frontend
+npm install
+NEXT_PUBLIC_API_URL=http://localhost:8000/api npm run dev
+```
+
+Open http://localhost:3000 and create the owner account on the setup page (or call
+`POST /api/auth/setup` from http://localhost:8000/docs).
+
+### Tests without Docker
+
+`pytest` runs against a temporary SQLite database by default, so no database container is required:
+
+```bash
+cd backend
+uv run pytest
+```
+
+To run the same suite against PostgreSQL (for example before shipping a backend change), start the database and point the suite at it:
+
+```bash
+docker compose up -d db   # or any reachable PostgreSQL 16+ instance
+GRUPORA_TEST_DATABASE_URL=postgresql+asyncpg://grupora:grupora@localhost:5432/grupora uv run pytest
+```
+
+With `GRUPORA_TEST_DATABASE_URL` set, the suite creates a `grupora_test` database on that server and drops/recreates its schema.
+
+### What still requires PostgreSQL
+
+- The Playwright e2e suite in `e2e/`: its `scripts/start-backend.sh` provisions a PostgreSQL database (`grupora_e2e`) and resets its schema before every run.
+- Production deployments: PostgreSQL 16+ remains the supported production database. SQLite is meant for local development and testing only.
+
 ## Configuration
 
 Backend settings are environment variables prefixed with `GRUPORA_` (see [backend/.env.example](./backend/.env.example)): database URL, secret key, CORS origins, media storage, scheduler cadence, retry policy and Graph API base URL.
@@ -95,17 +147,19 @@ Frontend needs one variable at build time: `NEXT_PUBLIC_API_URL` (default `http:
 ## Testing
 
 ```bash
-# Backend: unit tests + integration tests against PostgreSQL
+# Backend: unit tests + integration tests against SQLite (default)
 cd backend
-docker compose -f ../docker-compose.yml up -d db
 uv run pytest
+
+# Backend against PostgreSQL
+GRUPORA_TEST_DATABASE_URL=postgresql+asyncpg://grupora:grupora@localhost:5432/grupora uv run pytest
 
 # Frontend: type-check + production build
 cd frontend
 npm run build
 ```
 
-The integration suite creates a `grupora_test` database, exercises the API with an ASGI client and covers the PRD critical cases: restart during execution, two jobs at the same time, group deactivated after scheduling, invalid media, connection errors, unknown outcomes, duplicate execution attempts and partial cancellation.
+By default the integration suite runs on a temporary SQLite file; with `GRUPORA_TEST_DATABASE_URL` set it creates a `grupora_test` database on that PostgreSQL server instead. It exercises the API with an ASGI client and covers the PRD critical cases: restart during execution, two jobs at the same time, group deactivated after scheduling, invalid media, connection errors, unknown outcomes, duplicate execution attempts and partial cancellation.
 
 ## Backups
 
