@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -17,6 +17,8 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorMessage, formatBytes, formatDateTime, humanize } from "@/lib/format";
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText, type Locale } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type { Account, ConnectionType, Settings } from "@/lib/types";
 
@@ -54,6 +56,7 @@ const FACEBOOK_OAUTH_MESSAGES: Record<string, AccountNotice> = {
 };
 
 function AccountsCard() {
+  const { locale, t } = useI18n();
   const { data, error, loading, reload } = useApi(() => api<Account[]>("/accounts"), []);
   const [name, setName] = useState("");
   const [type, setType] = useState<ConnectionType>("SESSION");
@@ -159,7 +162,7 @@ function AccountsCard() {
       setName("");
       setToken("");
       setExternalId("");
-      setNotice({ tone: "success", message: "Account added." });
+      setNotice({ tone: "success", message: t("Account added.") });
       await reload();
     } catch (err) {
       setFormError(errorMessage(err));
@@ -178,7 +181,7 @@ function AccountsCard() {
       );
       setNotice({
         tone: result.status === "CONNECTED" ? "success" : "error",
-        message: `${humanize(result.status)}: ${result.message}`,
+        message: `${localizedSystemText(locale, humanize(result.status))}: ${localizedSystemText(locale, result.message)}`,
       });
       await reload();
     } catch (err) {
@@ -189,13 +192,13 @@ function AccountsCard() {
   }
 
   async function disconnect(account: Account) {
-    if (!window.confirm(`Disconnect "${account.account_name}"? The stored token is removed.`))
+    if (!window.confirm(t("Disconnect \"{name}\"? The stored token is removed.", { name: account.account_name })))
       return;
     setBusy({ id: account.id, action: "disconnect" });
     setNotice(null);
     try {
       await api(`/accounts/${account.id}/disconnect`, { method: "POST" });
-      setNotice({ tone: "success", message: "Account disconnected." });
+      setNotice({ tone: "success", message: t("Account disconnected.") });
       await reload();
     } catch (err) {
       setNotice({ tone: "error", message: errorMessage(err) });
@@ -205,12 +208,12 @@ function AccountsCard() {
   }
 
   async function remove(account: Account) {
-    if (!window.confirm(`Delete "${account.account_name}"?`)) return;
+    if (!window.confirm(t("Delete \"{name}\"?", { name: account.account_name }))) return;
     setBusy({ id: account.id, action: "delete" });
     setNotice(null);
     try {
       await api(`/accounts/${account.id}`, { method: "DELETE" });
-      setNotice({ tone: "success", message: "Account deleted." });
+      setNotice({ tone: "success", message: t("Account deleted.") });
       await reload();
     } catch (err) {
       setNotice({ tone: "error", message: errorMessage(err) });
@@ -226,9 +229,9 @@ function AccountsCard() {
       </p>
       <div className="row gap" style={{ marginBottom: 14 }}>
         <Button onClick={connectWithFacebook} loading={oauthBusy} disabled={oauthLoading || Boolean(pendingSessionId)}>
-          Connect with Facebook
+          {t("Connect with Facebook")}
         </Button>
-        {oauthLoading ? <Spinner label="Loading available Pages…" /> : null}
+        {oauthLoading ? <Spinner label={t("Loading available Pages…")} /> : null}
       </div>
       {error ? <ErrorBox message={error} /> : null}
       {notice ? (
@@ -253,7 +256,7 @@ function AccountsCard() {
               loading={connectingPage}
               disabled={!selectedPageId || connectingPage}
             >
-              Connect selected Page
+              {t("Connect selected Page")}
             </Button>
           </div>
         </div>
@@ -270,12 +273,12 @@ function AccountsCard() {
           <table className="table">
             <thead>
               <tr>
-                <th>Name</th>
-                <th>Type</th>
-                <th>Status</th>
-                <th>External ID</th>
-                <th>Checked</th>
-                <th style={{ textAlign: "right" }}>Actions</th>
+        <th>{t("Name")}</th>
+        <th>{t("Type")}</th>
+        <th>{t("Status")}</th>
+        <th>{t("External ID")}</th>
+        <th>{t("Checked")}</th>
+        <th style={{ textAlign: "right" }}>{t("Actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -284,12 +287,12 @@ function AccountsCard() {
                 return (
                   <tr key={account.id}>
                     <td>{account.account_name}</td>
-                    <td>{account.connection_type}</td>
+                    <td>{localizedSystemText(locale, account.connection_type === "SESSION" ? "Session (manual assist)" : "Page access token (official API)")}</td>
                     <td>
                       <StatusBadge status={account.connection_status} />
                     </td>
                     <td className="mono">{account.external_account_id ?? "—"}</td>
-                    <td className="muted">{formatDateTime(account.last_checked_at)}</td>
+                    <td className="muted">{formatDateTime(account.last_checked_at, undefined, locale)}</td>
                     <td>
                       <div className="row gap" style={{ justifyContent: "flex-end" }}>
                         <Button
@@ -330,7 +333,7 @@ function AccountsCard() {
       )}
 
       <details style={{ marginTop: 18 }}>
-        <summary>Advanced: add an account manually</summary>
+        <summary>{t("Advanced: add an account manually")}</summary>
         <form className="form-grid" onSubmit={onCreate} style={{ marginTop: 14 }}>
           <div className="form-grid-2">
             <Field label="Account name">
@@ -338,8 +341,8 @@ function AccountsCard() {
             </Field>
             <Field label="Connection type">
               <Select value={type} onChange={(event) => setType(event.target.value as ConnectionType)}>
-                <option value="SESSION">Session (manual assist)</option>
-                <option value="PAGE_TOKEN">Page access token (official API)</option>
+                <option value="SESSION">{t("Session (manual assist)")}</option>
+                <option value="PAGE_TOKEN">{t("Page access token (official API)")}</option>
               </Select>
             </Field>
           </div>
@@ -359,7 +362,7 @@ function AccountsCard() {
           {formError ? <ErrorBox message={formError} /> : null}
           <div>
             <Button type="submit" loading={creating}>
-              Add account
+              {t("Add account")}
             </Button>
           </div>
         </form>
@@ -369,7 +372,10 @@ function AccountsCard() {
 }
 
 export default function SettingsPage() {
+  const { locale, setLocale, t } = useI18n();
   const { data, error, loading, reload } = useApi(() => api<Settings>("/settings"), []);
+  const [language, setLanguage] = useState<Locale>(locale);
+  const languageChosen = useRef(false);
   const [timezone, setTimezone] = useState("UTC");
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [backoff, setBackoff] = useState(60);
@@ -388,13 +394,14 @@ export default function SettingsPage() {
 
   useEffect(() => {
     if (!data) return;
+    if (!languageChosen.current) setLanguage(data.language ?? locale);
     setTimezone(data.timezone);
     setMaxAttempts(data.max_attempts);
     setBackoff(data.retry_backoff_seconds);
     setIntervalSeconds(data.scheduler_interval_seconds);
     setNotifications(data.notifications);
     setAdapterParams(data.adapter_params);
-  }, [data]);
+  }, [data, locale]);
 
   async function onSave(event: FormEvent) {
     event.preventDefault();
@@ -405,6 +412,7 @@ export default function SettingsPage() {
       await api("/settings", {
         method: "PATCH",
         json: {
+          language,
           timezone,
           max_attempts: maxAttempts,
           retry_backoff_seconds: backoff,
@@ -437,6 +445,20 @@ export default function SettingsPage() {
         ) : data ? (
           <form className="form-grid" onSubmit={onSave}>
             <div className="form-grid-2">
+              <Field label="Language" hint="Choose the language used across Grupora.">
+                <Select
+                  value={language}
+                  onChange={(event) => {
+                    const selected = event.target.value as Locale;
+                    languageChosen.current = true;
+                    setLanguage(selected);
+                    setLocale(selected);
+                  }}
+                >
+                  <option value="en">English</option>
+                  <option value="es">Español</option>
+                </Select>
+              </Field>
               <Field label="Timezone" hint="IANA name, e.g. America/Argentina/Buenos_Aires">
                 <Input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
               </Field>
@@ -472,7 +494,7 @@ export default function SettingsPage() {
             <div className="form-grid-2">
               <Field label="Notifications">
                 {Object.keys(notifications).length === 0 ? (
-                  <span className="muted">No notification options available.</span>
+                  <span className="muted">{t("No notification options available.")}</span>
                 ) : (
                   <div className="checkbox-list">
                     {Object.entries(notifications).map(([key, value]) => (
@@ -484,7 +506,7 @@ export default function SettingsPage() {
                             setNotifications({ ...notifications, [key]: event.target.checked })
                           }
                         />
-                        {key.replaceAll("_", " ")}
+                    {localizedSystemText(locale, key.replaceAll("_", " "))}
                       </label>
                     ))}
                   </div>
@@ -492,7 +514,7 @@ export default function SettingsPage() {
               </Field>
               <Field label="Adapters">
                 {Object.keys(adapterParams).length === 0 ? (
-                  <span className="muted">No adapter options available.</span>
+                  <span className="muted">{t("No adapter options available.")}</span>
                 ) : (
                   <div className="checkbox-list">
                     {Object.entries(adapterParams).map(([key, value]) => (
@@ -504,7 +526,7 @@ export default function SettingsPage() {
                             setAdapterParams({ ...adapterParams, [key]: event.target.checked })
                           }
                         />
-                        {key.replaceAll("_", " ")}
+                    {localizedSystemText(locale, key.replaceAll("_", " "))}
                       </label>
                     ))}
                   </div>
@@ -514,16 +536,20 @@ export default function SettingsPage() {
 
             <div className="form-grid-2">
               <div>
-                <div className="field-label">Storage</div>
+                <div className="field-label">{t("Storage")}</div>
                 <span className="muted">
-                  {data.storage.media_root} · max {formatBytes(data.storage.max_bytes)} per file
+                  {data.storage.media_root} · {t("max {size} per file", { size: formatBytes(data.storage.max_bytes, locale) })}
                 </span>
               </div>
               <div>
-                <div className="field-label">Scheduler</div>
+                <div className="field-label">{t("Scheduler")}</div>
                 <span className="muted">
-                  {data.scheduler.running ? "running" : "stopped"} · every{" "}
-                  {data.scheduler.interval_seconds}s · adapters: {data.adapters.join(", ")}
+                  {t(data.scheduler.running ? "running" : "stopped")} · {t("every {seconds}s · adapters: {adapters}", {
+                    seconds: new Intl.NumberFormat(locale).format(data.scheduler.interval_seconds),
+                    adapters: data.adapters
+                      .map((adapter) => localizedSystemText(locale, adapter))
+                      .join(", "),
+                  })}
                 </span>
               </div>
             </div>

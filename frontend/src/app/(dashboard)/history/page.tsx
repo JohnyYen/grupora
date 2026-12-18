@@ -17,6 +17,8 @@ import {
 } from "@/components/ui";
 import { api, apiBlob } from "@/lib/api";
 import { errorMessage, formatDateTime, humanize } from "@/lib/format";
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type { ActivityPage, CampaignPage, CampaignStatus } from "@/lib/types";
 
@@ -26,6 +28,7 @@ function dateToIso(value: string, endOfDay = false): string | undefined {
 }
 
 export default function HistoryPage() {
+  const { locale, t } = useI18n();
   const [statusFilter, setStatusFilter] = useState<"" | CampaignStatus>("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
@@ -102,25 +105,25 @@ export default function HistoryPage() {
       <Card title="Campaign history" busy={campaigns.loading && Boolean(campaigns.data)}>
         <div className="toolbar">
           <Select
-            aria-label="Filter campaigns by status"
+            aria-label={t("Filter campaigns by status")}
             value={statusFilter}
             onChange={(event) => {
               setStatusFilter(event.target.value as "" | CampaignStatus);
               setCampaignPage(1);
             }}
           >
-            <option value="">All statuses</option>
+            <option value="">{t("All statuses")}</option>
             {["SCHEDULED", "RUNNING", "COMPLETED", "PARTIAL", "FAILED", "CANCELLED"].map(
               (status) => (
                 <option key={status} value={status}>
-                  {humanize(status)}
+                  {localizedSystemText(locale, humanize(status))}
                 </option>
               )
             )}
           </Select>
           <Input
             type="date"
-            aria-label="From date"
+            aria-label={t("From date")}
             value={from}
             max={to || undefined}
             onChange={(event) => {
@@ -131,7 +134,7 @@ export default function HistoryPage() {
           />
           <Input
             type="date"
-            aria-label="To date"
+            aria-label={t("To date")}
             value={to}
             min={from || undefined}
             onChange={(event) => {
@@ -156,27 +159,27 @@ export default function HistoryPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Campaign</th>
-                    <th>Scheduled</th>
-                    <th>Status</th>
-                    <th>Destinations</th>
-                    <th>Published</th>
-                    <th>Failed</th>
-                    <th>Attention</th>
+                  <th>{t("Campaign")}</th>
+                  <th>{t("Scheduled")}</th>
+                  <th>{t("Status")}</th>
+                  <th>{t("Destinations")}</th>
+                  <th>{t("Published")}</th>
+                  <th>{t("Failed")}</th>
+                  <th>{t("Attention")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {campaigns.data.items.map((campaign) => (
                     <tr key={campaign.id}>
                       <td>{campaign.name}</td>
-                      <td>{formatDateTime(campaign.scheduled_at)}</td>
+                      <td>{formatDateTime(campaign.scheduled_at, undefined, locale)}</td>
                       <td>
                         <StatusBadge status={campaign.status} />
                       </td>
-                      <td>{campaign.progress.total}</td>
-                      <td>{campaign.progress.published}</td>
-                      <td>{campaign.progress.failed}</td>
-                      <td>{campaign.progress.unknown + campaign.progress.requires_action}</td>
+                      <td>{new Intl.NumberFormat(locale).format(campaign.progress.total)}</td>
+                      <td>{new Intl.NumberFormat(locale).format(campaign.progress.published)}</td>
+                      <td>{new Intl.NumberFormat(locale).format(campaign.progress.failed)}</td>
+                      <td>{new Intl.NumberFormat(locale).format(campaign.progress.unknown + campaign.progress.requires_action)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -186,7 +189,7 @@ export default function HistoryPage() {
               page={campaigns.data.page}
               pages={campaigns.data.pages}
               total={campaigns.data.total}
-              label={campaigns.data.total === 1 ? "campaign" : "campaigns"}
+              label={campaigns.data.total === 1 ? t("campaign") : t("campaigns")}
               onPage={setCampaignPage}
             />
           </>
@@ -206,13 +209,13 @@ export default function HistoryPage() {
                 <span className="activity-dot" />
                 <div style={{ flex: 1 }}>
                   <div className="row spread">
-                    <strong>{humanize(entry.action.replaceAll(".", " · "))}</strong>
+                    <strong>{localizedSystemText(locale, humanize(entry.action.replaceAll(".", " · ")))}</strong>
                     <span className="muted" style={{ fontSize: "0.78rem" }}>
-                      {formatDateTime(entry.created_at)}
+                      {formatDateTime(entry.created_at, undefined, locale)}
                     </span>
                   </div>
                   <div className="muted" style={{ fontSize: "0.78rem" }}>
-                    {entry.entity_type}
+                    {localizedSystemText(locale, humanize(entry.entity_type))}
                     {entry.entity_id ? ` · ${entry.entity_id.slice(0, 8)}` : ""}
                     {Object.keys(entry.metadata).length > 0
                       ? ` · ${JSON.stringify(entry.metadata).slice(0, 140)}`
@@ -225,7 +228,7 @@ export default function HistoryPage() {
               page={activity.data.page}
               pages={activity.data.pages}
               total={activity.data.total}
-              label={activity.data.total === 1 ? "event" : "events"}
+              label={activity.data.total === 1 ? t("event") : t("events")}
               onPage={setActivityPage}
             />
           </>

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 import { api } from "@/lib/api";
+import { useI18n } from "@/features/i18n/i18n-context";
 
 interface CampaignOnboardingState {
   dismissed: boolean;
@@ -21,6 +22,7 @@ function parseState(value: unknown): CampaignOnboardingState {
 }
 
 export function useCampaignOnboarding() {
+  const { t } = useI18n();
   const [dismissed, setDismissed] = useState(false);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +37,7 @@ export function useCampaignOnboarding() {
       } catch {
         if (active) {
           setDismissed(false);
-          setError("Could not load the saved guide status. The guide is shown by default.");
+          setError(t("Could not load the saved guide status. The guide is shown by default."));
         }
       } finally {
         if (active) setReady(true);
@@ -46,7 +48,7 @@ export function useCampaignOnboarding() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [t]);
 
   const dismiss = useCallback(async () => {
     setError(null);
@@ -59,9 +61,9 @@ export function useCampaignOnboarding() {
       );
       setDismissed(state.dismissed);
     } catch {
-      setError("Could not save dismissal. The guide remains available.");
+      setError(t("Could not save dismissal. The guide remains available."));
     }
-  }, []);
+  }, [t]);
 
   return {
     hidden: !ready || dismissed,

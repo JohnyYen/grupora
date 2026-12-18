@@ -20,6 +20,8 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type { Group, GroupPage, GroupStatus, TargetKind } from "@/lib/types";
 
@@ -54,6 +56,7 @@ interface PageNotice {
 }
 
 export default function GroupsPage() {
+  const { locale, t } = useI18n();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState<"" | GroupStatus>("");
@@ -126,7 +129,7 @@ export default function GroupsPage() {
         await api("/groups", { method: "POST", json: payload });
       }
       setModalOpen(false);
-      setNotice({ tone: "success", message: editing ? "Group updated." : "Group registered." });
+      setNotice({ tone: "success", message: t(editing ? "Group updated." : "Group registered.") });
       await reload();
     } catch (err) {
       setFormError(errorMessage(err));
@@ -143,7 +146,7 @@ export default function GroupsPage() {
       await api(`/groups/${group.id}/${action}`, { method: "POST" });
       setNotice({
         tone: "success",
-        message: action === "activate" ? "Group activated." : "Group deactivated.",
+        message: t(action === "activate" ? "Group activated." : "Group deactivated."),
       });
       await reload();
     } catch (err) {
@@ -156,7 +159,7 @@ export default function GroupsPage() {
   async function remove(group: Group) {
     if (
       !window.confirm(
-        `Delete group "${group.name}"? Groups with campaign history cannot be deleted.`
+        t('Delete group "{name}"? Groups with campaign history cannot be deleted.', { name: group.name })
       )
     )
       return;
@@ -164,7 +167,7 @@ export default function GroupsPage() {
     setNotice(null);
     try {
       await api(`/groups/${group.id}`, { method: "DELETE" });
-      setNotice({ tone: "success", message: "Group deleted." });
+      setNotice({ tone: "success", message: t("Group deleted.") });
       await reload();
     } catch (err) {
       setNotice({ tone: "error", message: errorMessage(err) });
@@ -183,8 +186,8 @@ export default function GroupsPage() {
 
       <div className="toolbar">
         <Input
-          placeholder="Search by name or URL…"
-          aria-label="Search groups"
+          placeholder={t("Search by name or URL…")}
+          aria-label={t("Search groups")}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -193,16 +196,16 @@ export default function GroupsPage() {
           style={{ minWidth: 260 }}
         />
         <Select
-          aria-label="Filter groups by status"
+          aria-label={t("Filter groups by status")}
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | GroupStatus);
             setPage(1);
           }}
         >
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="INACTIVE">Inactive</option>
+          <option value="">{t("All statuses")}</option>
+          <option value="ACTIVE">{t("Active")}</option>
+          <option value="INACTIVE">{t("Inactive")}</option>
         </Select>
       </div>
 
@@ -247,12 +250,12 @@ export default function GroupsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Name</th>
-                    <th>URL</th>
-                    <th>Kind</th>
-                    <th>Tags</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
+                    <th>{t("Name")}</th>
+                    <th>{t("URL")}</th>
+                    <th>{t("Kind")}</th>
+                    <th>{t("Tags")}</th>
+                    <th>{t("Status")}</th>
+                    <th style={{ textAlign: "right" }}>{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -273,7 +276,7 @@ export default function GroupsPage() {
                             {group.normalized_url.replace("https://facebook.com", "")}
                           </a>
                         </td>
-                        <td>{group.target_kind}</td>
+                        <td>{localizedSystemText(locale, group.target_kind === "GROUP" ? "Facebook Group" : "Facebook Page")}</td>
                         <td>
                           {group.categories.length === 0 ? (
                             <span className="muted">—</span>
@@ -328,7 +331,7 @@ export default function GroupsPage() {
               page={data.page}
               pages={data.pages}
               total={data.total}
-              label={data.total === 1 ? "group" : "groups"}
+              label={data.total === 1 ? t("group") : t("groups")}
               onPage={setPage}
             />
           </>
@@ -376,8 +379,8 @@ export default function GroupsPage() {
                 setForm({ ...form, target_kind: event.target.value as TargetKind })
               }
             >
-              <option value="GROUP">Facebook Group</option>
-              <option value="PAGE">Facebook Page</option>
+              <option value="GROUP">{t("Facebook Group")}</option>
+              <option value="PAGE">{t("Facebook Page")}</option>
             </Select>
           </Field>
           <Field label="Description">

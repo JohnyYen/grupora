@@ -50,6 +50,6 @@ test("follows a target to requires action and resolves it as published", async (
 
   await publishedRow.getByRole("button", { name: "Details" }).click();
   const details = page.getByRole("dialog", { name: "Target details" });
-  await expect(details.getByRole("cell", { name: "manual_assist" })).toBeVisible();
+  await expect(details.getByRole("cell", { name: "Manual assist" })).toBeVisible();
   await expect(details.getByText("Attempt history")).toBeVisible();
 });

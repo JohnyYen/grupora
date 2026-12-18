@@ -5,9 +5,11 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 
 import { useAuth } from "@/features/auth/auth-context";
+import { useI18n } from "@/features/i18n/i18n-context";
 import { Button, Spinner } from "@/components/ui";
+import type { MessageId } from "@/lib/i18n";
 
-const NAV = [
+const NAV: { href: string; label: MessageId; icon: string }[] = [
   { href: "/overview", label: "Overview", icon: "◈" },
   { href: "/groups", label: "Groups", icon: "◎" },
   { href: "/posts", label: "Posts", icon: "✎" },
@@ -20,6 +22,7 @@ const NAV = [
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { ready, user, logout } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
 
@@ -30,7 +33,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   if (!ready || !user) {
     return (
       <main className="auth-shell">
-        <Spinner label="Checking session…" />
+        <Spinner label={t("Checking session…")} />
       </main>
     );
   }
@@ -38,7 +41,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
   return (
     <div className="shell">
       <a className="skip-link" href="#main-content">
-        Skip to content
+        {t("Skip to content")}
       </a>
       <aside className="sidebar">
         <div className="brand">
@@ -47,10 +50,10 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </span>
           <div>
             <div className="brand-name">Grupora</div>
-            <div className="brand-tagline">One post. Every community.</div>
+            <div className="brand-tagline">{t("One post. Every community.")}</div>
           </div>
         </div>
-        <nav className="sidebar-nav" aria-label="Main">
+        <nav className="sidebar-nav" aria-label={t("Main")}>
           {NAV.map((item) => {
             const active = pathname === item.href;
             return (
@@ -63,7 +66,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <span className="nav-icon" aria-hidden>
                   {item.icon}
                 </span>
-                {item.label}
+                {t(item.label)}
               </Link>
             );
           })}
@@ -77,7 +80,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             {user.email}
           </span>
           <Button variant="ghost" small onClick={logout}>
-            Sign out
+            {t("Sign out")}
           </Button>
         </div>
       </aside>

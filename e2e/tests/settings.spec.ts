@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 
-import { unique } from "../helpers/app";
+import { apiToken, seedGroup } from "../helpers/api";
+import { unique, uniqueGroupUrl } from "../helpers/app";
 
 test("persists general settings", async ({ page }) => {
   await page.goto("/settings");
@@ -16,6 +17,40 @@ test("persists general settings", async ({ page }) => {
   await expect(page.getByLabel("Timezone")).toHaveValue("America/Argentina/Buenos_Aires");
 
   await page.getByLabel("Timezone").fill("UTC");
+  await page.getByRole("button", { name: "Save settings" }).click();
+  await expect(page.getByText("Settings saved.")).toBeVisible();
+});
+
+test("switches to Spanish immediately, persists it, and preserves authored group names", async ({ page, request }) => {
+  const token = await apiToken(request);
+  const groupName = unique("E2E User-authored group");
+  await seedGroup(request, token, groupName, uniqueGroupUrl());
+
+  await page.goto("/settings");
+  await page.getByLabel("Language").selectOption("es");
+  await expect(page.getByRole("link", { name: "Grupos" })).toBeVisible();
+  await page.getByRole("button", { name: "Guardar configuración" }).click();
+  await expect(page.getByText("Configuración guardada.")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByLabel("Idioma")).toHaveValue("es");
+  await expect(page.getByRole("link", { name: "Resumen" })).toBeVisible();
+
+  await page.goto("/overview");
+  await expect(page.getByRole("heading", { name: "Resumen" })).toBeVisible();
+
+  await page.goto("/campaigns");
+  await page.getByRole("button", { name: "Mostrar guía de campañas" }).click();
+  const guide = page.getByRole("dialog", { name: "Cómo funcionan las campañas" });
+  await expect(guide.getByText("Registra tus grupos", { exact: true })).toBeVisible();
+  await expect(guide.getByRole("link", { name: "Grupos" })).toBeVisible();
+
+  await page.goto("/groups");
+  await expect(page.getByRole("heading", { name: "Grupos" })).toBeVisible();
+  await expect(page.getByText(groupName, { exact: true })).toBeVisible();
+
+  await page.goto("/settings");
+  await page.getByLabel("Idioma").selectOption("en");
   await page.getByRole("button", { name: "Save settings" }).click();
   await expect(page.getByText("Settings saved.")).toBeVisible();
 });

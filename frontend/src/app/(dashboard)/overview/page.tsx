@@ -21,10 +21,13 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { formatDateTime, humanize } from "@/lib/format";
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText, plural } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type { Overview } from "@/lib/types";
 
 export default function OverviewPage() {
+  const { locale, t } = useI18n();
   const router = useRouter();
   const [guideOpen, setGuideOpen] = useState(false);
   const {
@@ -46,13 +49,13 @@ export default function OverviewPage() {
         actions={
           <>
             <Button variant="ghost" onClick={() => setGuideOpen(true)}>
-              Show campaign guide
+              {t("Show campaign guide")}
             </Button>
             <Link className="btn btn-secondary" href="/groups">
-              Register group
+              {t("Register group")}
             </Link>
             <Link className="btn btn-primary" href="/campaigns">
-              New campaign
+              {t("New campaign")}
             </Link>
           </>
         }
@@ -123,8 +126,12 @@ export default function OverviewPage() {
                       <div>
                         <div>{item.name}</div>
                         <div className="muted" style={{ fontSize: "0.8rem" }}>
-                          {formatDateTime(item.scheduled_at)} · {item.target_count} destination
-                          {item.target_count === 1 ? "" : "s"}
+                          {formatDateTime(item.scheduled_at, undefined, locale)} · {plural(
+                            locale,
+                            item.target_count,
+                            "{count} destination",
+                            "{count} destinations"
+                          )}
                         </div>
                       </div>
                       <StatusBadge status={item.status} />
@@ -165,9 +172,9 @@ export default function OverviewPage() {
                 <div key={entry.id} className="activity-row">
                   <span className="activity-dot" aria-hidden />
                   <div>
-                    <div>{humanize(entry.action.replaceAll(".", " · "))}</div>
+                    <div>{localizedSystemText(locale, humanize(entry.action.replaceAll(".", " · ")))}</div>
                     <div className="muted" style={{ fontSize: "0.78rem" }}>
-                      {entry.entity_type} · {formatDateTime(entry.created_at)}
+                      {localizedSystemText(locale, humanize(entry.entity_type))} · {formatDateTime(entry.created_at, undefined, locale)}
                     </div>
                   </div>
                 </div>

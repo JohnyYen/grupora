@@ -10,6 +10,9 @@ import {
   useRef,
 } from "react";
 
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText } from "@/lib/i18n";
+
 type ButtonVariant = "primary" | "secondary" | "danger" | "ghost";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -27,6 +30,8 @@ export function Button({
   disabled,
   ...props
 }: ButtonProps) {
+  const { locale } = useI18n();
+  const label = typeof children === "string" ? localizedSystemText(locale, children) : children;
   return (
     <button
       className={`btn btn-${variant}${small ? " btn-small" : ""} ${className}`}
@@ -35,7 +40,7 @@ export function Button({
       {...props}
     >
       {loading ? <span className="btn-spinner" aria-hidden /> : null}
-      {children}
+      {label}
     </button>
   );
 }
@@ -61,11 +66,12 @@ export function Field({
   hint?: string;
   children: React.ReactNode;
 }) {
+  const { locale } = useI18n();
   return (
     <label className="field">
-      <span className="field-label">{label}</span>
+      <span className="field-label">{localizedSystemText(locale, label)}</span>
       {children}
-      {hint ? <span className="field-hint">{hint}</span> : null}
+      {hint ? <span className="field-hint">{localizedSystemText(locale, hint)}</span> : null}
     </label>
   );
 }
@@ -79,11 +85,12 @@ export function PageHeader({
   subtitle?: string;
   actions?: React.ReactNode;
 }) {
+  const { locale } = useI18n();
   return (
     <header className="page-header">
       <div>
-        <h1>{title}</h1>
-        {subtitle ? <p className="muted">{subtitle}</p> : null}
+        <h1>{localizedSystemText(locale, title)}</h1>
+        {subtitle ? <p className="muted">{localizedSystemText(locale, subtitle)}</p> : null}
       </div>
       {actions ? <div className="row gap wrap">{actions}</div> : null}
     </header>
@@ -103,15 +110,16 @@ export function Card({
   className?: string;
   busy?: boolean;
 }) {
+  const { locale, t } = useI18n();
   return (
     <section className={`card ${className}`} aria-busy={busy || undefined}>
       {title || actions || busy ? (
         <div className="card-head">
-          {title ? <h2>{title}</h2> : <span />}
+          {title ? <h2>{localizedSystemText(locale, title)}</h2> : <span />}
           <div className="row gap">
             {busy ? (
               <span className="spinner card-spinner" role="status">
-                <span className="sr-only">Updating…</span>
+                <span className="sr-only">{t("Updating…")}</span>
               </span>
             ) : null}
             {actions}
@@ -140,11 +148,14 @@ export function StatCard({
   hint?: string;
   tone?: BadgeTone;
 }) {
+  const { locale } = useI18n();
   return (
     <div className={`stat stat-${tone}`}>
-      <span className="stat-label">{label}</span>
-      <span className="stat-value">{value}</span>
-      {hint ? <span className="stat-hint">{hint}</span> : null}
+      <span className="stat-label">{localizedSystemText(locale, label)}</span>
+      <span className="stat-value">
+        {typeof value === "number" ? new Intl.NumberFormat(locale).format(value) : value}
+      </span>
+      {hint ? <span className="stat-hint">{localizedSystemText(locale, hint)}</span> : null}
     </div>
   );
 }
@@ -168,6 +179,7 @@ export function Modal({
   footer?: React.ReactNode;
   wide?: boolean;
 }) {
+  const { locale } = useI18n();
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const onCloseRef = useRef(onClose);
@@ -233,8 +245,13 @@ export function Modal({
         tabIndex={-1}
       >
         <div className="modal-head">
-          <h2 id={titleId}>{title}</h2>
-          <button type="button" className="icon-button" onClick={onClose} aria-label="Close">
+          <h2 id={titleId}>{localizedSystemText(locale, title)}</h2>
+          <button
+            type="button"
+            className="icon-button"
+            onClick={onClose}
+            aria-label={localizedSystemText(locale, "Close")}
+          >
             ✕
           </button>
         </div>
@@ -246,10 +263,11 @@ export function Modal({
 }
 
 export function Spinner({ label = "Loading…" }: { label?: string }) {
+  const { locale } = useI18n();
   return (
     <div className="spinner-row" role="status">
       <span className="spinner" aria-hidden />
-      <span className="muted">{label}</span>
+      <span className="muted">{localizedSystemText(locale, label)}</span>
     </div>
   );
 }
@@ -273,11 +291,19 @@ export function Notice({
   children: React.ReactNode;
   onClose?: () => void;
 }) {
+  const { locale } = useI18n();
   return (
     <div className={`notice notice-${tone}`} role={tone === "error" ? "alert" : "status"}>
-      <span className="notice-text">{children}</span>
+      <span className="notice-text">
+        {typeof children === "string" ? localizedSystemText(locale, children) : children}
+      </span>
       {onClose ? (
-        <button type="button" className="icon-button" aria-label="Dismiss" onClick={onClose}>
+        <button
+          type="button"
+          className="icon-button"
+          aria-label={localizedSystemText(locale, "Dismiss")}
+          onClick={onClose}
+        >
           ✕
         </button>
       ) : null}
@@ -298,17 +324,18 @@ export function Pagination({
   label: string;
   onPage: (page: number) => void;
 }) {
+  const { locale, t } = useI18n();
   return (
     <div className="pagination">
       <span className="muted">
-        {total} {label}
+        {new Intl.NumberFormat(locale).format(total)} {localizedSystemText(locale, label)}
       </span>
       <div className="row gap">
         <Button variant="secondary" small disabled={page <= 1} onClick={() => onPage(page - 1)}>
-          Previous
+          {t("Previous")}
         </Button>
         <span className="muted">
-          {page} / {Math.max(pages, 1)}
+          {new Intl.NumberFormat(locale).format(page)} / {new Intl.NumberFormat(locale).format(Math.max(pages, 1))}
         </span>
         <Button
           variant="secondary"
@@ -316,7 +343,7 @@ export function Pagination({
           disabled={page >= pages}
           onClick={() => onPage(page + 1)}
         >
-          Next
+          {t("Next")}
         </Button>
       </div>
     </div>
@@ -332,10 +359,11 @@ export function EmptyState({
   hint?: string;
   action?: React.ReactNode;
 }) {
+  const { locale } = useI18n();
   return (
     <div className="empty-state">
-      <strong>{title}</strong>
-      {hint ? <span className="muted">{hint}</span> : null}
+      <strong>{localizedSystemText(locale, title)}</strong>
+      {hint ? <span className="muted">{localizedSystemText(locale, hint)}</span> : null}
       {action}
     </div>
   );

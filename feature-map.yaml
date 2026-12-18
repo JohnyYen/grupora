@@ -103,13 +103,23 @@ features:
 
   - id: "settings-policy"
     name: "Settings and policies"
-    summary: "Configures timezone, retry policy, notifications, scheduler cadence, adapter toggles and shows scheduler health."
+    summary: "Configures language, timezone, retry policy, notifications, scheduler cadence, adapter toggles and shows scheduler health."
     certainty: "confirmed"
     entrypoints: ["backend/app/modules/settings/router.py", "frontend/src/app/(dashboard)/settings/page.tsx"]
     components: ["SettingsService"]
-    rules: ["Settings are environment-backed but editable from the UI.", "The scheduler status is reported as enabled, running and interval."]
-    flows: ["Change timezone and retry policy and save.", "Enable or disable notifications and adapters.", "Read scheduler status and storage limits."]
-    verifications: ["verified in the running app (timezone persisted via /api/settings)"]
+    rules: ["Settings are environment-backed but editable from the UI.", "The scheduler status is reported as enabled, running and interval.", "Language is optionally persisted as en/es per workspace."]
+    flows: ["Change language, timezone and retry policy and save.", "Enable or disable notifications and adapters.", "Read scheduler status and storage limits."]
+    verifications: ["backend/tests/integration/test_extra_flows.py", "verified in the running app (timezone persisted via /api/settings)"]
+
+  - id: "frontend-internationalization"
+    name: "Frontend English and Spanish localization"
+    summary: "Resolves the active locale from workspace setting, localStorage, browser language or English fallback, then localizes the UI and Intl-formatted values without rewriting authored content."
+    certainty: "confirmed"
+    entrypoints: ["frontend/src/features/i18n/i18n-context.tsx", "frontend/src/lib/i18n.ts", "frontend/src/lib/messages/en.json", "frontend/src/lib/messages/es.json", "frontend/src/app/(dashboard)/settings/page.tsx"]
+    components: ["I18nProvider", "typed message catalogs", "locale-aware API error mapper"]
+    rules: ["Supported locales are en and es.", "User-authored post and group content is never translated.", "API timestamps remain ISO/UTC; locale is presentation-only."]
+    flows: ["Select English or Español in Settings and apply it immediately.", "Persist the explicit preference in workspace settings and localStorage.", "Format visible date, time, number and byte values with the selected locale."]
+    verifications: ["frontend npm run test:i18n", "e2e/tests/settings.spec.ts"]
 
   - id: "overview-dashboard"
     name: "Overview dashboard"

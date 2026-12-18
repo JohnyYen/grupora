@@ -1,4 +1,4 @@
-import { formatApiDetail } from "@/lib/format";
+import { apiErrorMessage, readStoredLocale, resolveLocale } from "@/lib/i18n";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
 const TOKEN_KEY = "grupora.token";
@@ -27,12 +27,9 @@ export function setToken(token: string | null): void {
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
-  let detail = response.statusText || `HTTP ${response.status}`;
   let code: string | undefined;
   try {
     const data = (await response.json()) as { detail?: unknown; code?: unknown };
-    const formatted = formatApiDetail(data.detail);
-    if (formatted) detail = formatted;
     if (typeof data.code === "string") code = data.code;
   } catch {
     // non JSON error body
@@ -41,7 +38,11 @@ async function toApiError(response: Response): Promise<ApiError> {
     setToken(null);
     if (typeof window !== "undefined") window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
   }
-  return new ApiError(response.status, detail, code);
+  const locale = resolveLocale({
+    stored: typeof window === "undefined" ? null : readStoredLocale(window.localStorage),
+    navigator: typeof window === "undefined" ? null : window.navigator.language,
+  });
+  return new ApiError(response.status, apiErrorMessage(locale, code, response.status), code);
 }
 
 interface ApiOptions extends Omit<RequestInit, "body"> {
@@ -63,13 +64,12 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, { ...options, headers, body });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "request failed";
-    throw new ApiError(
-      0,
-      `Cannot reach the API server (${reason}). Check your connection and that the backend is running.`,
-      "NETWORK_ERROR"
-    );
+  } catch {
+    const locale = resolveLocale({
+      stored: typeof window === "undefined" ? null : readStoredLocale(window.localStorage),
+      navigator: typeof window === "undefined" ? null : window.navigator.language,
+    });
+    throw new ApiError(0, apiErrorMessage(locale, "NETWORK_ERROR", 0), "NETWORK_ERROR");
   }
 
   if (!response.ok) throw await toApiError(response);
@@ -87,9 +87,12 @@ export async function apiBlob(path: string): Promise<Blob> {
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, { headers });
-  } catch (error) {
-    const reason = error instanceof Error ? error.message : "request failed";
-    throw new ApiError(0, `Cannot reach the API server (${reason}).`, "NETWORK_ERROR");
+  } catch {
+    const locale = resolveLocale({
+      stored: typeof window === "undefined" ? null : readStoredLocale(window.localStorage),
+      navigator: typeof window === "undefined" ? null : window.navigator.language,
+    });
+    throw new ApiError(0, apiErrorMessage(locale, "NETWORK_ERROR", 0), "NETWORK_ERROR");
   }
   if (!response.ok) throw await toApiError(response);
   return response.blob();
