@@ -25,6 +25,13 @@ const TONES: Record<string, "neutral" | "success" | "warning" | "danger" | "info
   INACTIVE: "muted",
   DISCONNECTED: "muted",
   ARCHIVED: "muted",
+  NEW: "info",
+  CONTACTED: "neutral",
+  QUALIFIED: "info",
+  APPOINTMENT_SCHEDULED: "warning",
+  CONVERTED: "success",
+  LOST: "muted",
+  NO_SHOW: "danger",
 };
 
 export function StatusBadge({ status }: { status: string }) {
