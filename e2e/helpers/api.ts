@@ -40,6 +40,51 @@ export interface CampaignOnboardingState {
   dismissed: boolean;
 }
 
+export interface Contact {
+  id: string;
+  name: string;
+  email: string | null;
+  source: string;
+  status: string;
+}
+
+export interface Appointment {
+  id: string;
+  contact_id: string;
+  scheduled_at: string;
+  timezone: string;
+  status: string;
+}
+
+export async function seedContact(
+  request: APIRequestContext,
+  token: string,
+  name: string,
+  email?: string
+): Promise<Contact> {
+  return api<Contact>(request, token, "POST", "/crm/contacts", {
+    name,
+    email: email ?? null,
+    source: "MANUAL",
+  });
+}
+
+export async function seedAppointment(
+  request: APIRequestContext,
+  token: string,
+  contactId: string,
+  scheduledAt: string,
+  timezone = "UTC"
+): Promise<Appointment> {
+  return api<Appointment>(
+    request,
+    token,
+    "POST",
+    `/crm/contacts/${contactId}/appointments`,
+    { scheduled_at: scheduledAt, timezone }
+  );
+}
+
 /** Logs in as the owner through the API and returns the JWT. */
 export async function apiToken(request: APIRequestContext): Promise<string> {
   const response = await request.post(`${API_URL}/auth/login`, { data: OWNER });
