@@ -1,0 +1,21 @@
+{
+  "name": "grupora-extension",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome MV3 extension that publishes scheduled Grupora posts to Facebook groups from the owner's own browser session.",
+  "type": "module",
+  "scripts": {
+    "build": "node esbuild.config.mjs",
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm test && npm run build"
+  },
+  "devDependencies": {
+    "@types/chrome": "^0.3.10",
+    "@types/jsdom": "^30.0.0",
+    "@types/node": "^26.6.12",
+    "esbuild": "^0.28.2",
+    "jsdom": "^31.3.0",
+    "typescript": "^5.9.3"
+  }
+}
