@@ -27,6 +27,7 @@ import { useApi } from "@/lib/hooks";
 import type { Post, PostPage, PostStatus } from "@/lib/types";
 
 const MAX_CONTENT = 63206;
+const MAX_IMAGES = 10;
 
 const STATUS_DESCRIPTIONS: Record<PostStatus, string> = {
   DRAFT: "Draft — work in progress, not published.",
@@ -154,18 +155,40 @@ export default function PostsPage() {
     }
   }
 
-  async function uploadMedia(file: File | undefined) {
-    if (!file || !editing) return;
+  async function uploadMedia(files: File[]) {
+    if (files.length === 0) return;
     setUploading(true);
     setEditorError(null);
     setEditorStatus(null);
-    const body = new FormData();
-    body.append("file", file);
     try {
-      await api(`/posts/${editing.id}/media`, { method: "POST", body });
-      await refreshEditing(editing.id);
+      let post = editing;
+      if (!post) {
+        if (!title.trim()) {
+          setEditorError("Enter a title before attaching images.");
+          return;
+        }
+        if (files.length > MAX_IMAGES) {
+          setEditorError(`A post can have at most ${MAX_IMAGES} images.`);
+          return;
+        }
+        post = await api<Post>("/posts", { method: "POST", json: { title, content } });
+        setEditing(post);
+        setPostStatus(post.status);
+      } else if (post.media.length + files.length > MAX_IMAGES) {
+        setEditorError(`A post can have at most ${MAX_IMAGES} images.`);
+        return;
+      }
+
+      for (const file of files) {
+        const body = new FormData();
+        body.append("file", file);
+        await api(`/posts/${post.id}/media`, { method: "POST", body });
+      }
+      await refreshEditing(post.id);
       await reload();
-      setEditorStatus(t("Image uploaded."));
+      setEditorStatus(
+        files.length === 1 ? t("Image uploaded.") : `${files.length} images uploaded.`
+      );
     } catch (err) {
       setEditorError(errorMessage(err));
     } finally {
@@ -466,53 +489,51 @@ export default function PostsPage() {
             />
           </Field>
 
-          {editing ? (
-            <Field label="Images" hint="PNG, JPEG, GIF or WEBP up to the configured size.">
-              <div className="stack">
-                {editing.media.length === 0 ? (
-                  <span className="muted" style={{ fontSize: "0.82rem" }}>
-                    No images attached yet.
-                  </span>
-                ) : (
-                  <div className="media-grid">
-                    {editing.media.map((asset) => (
-                      <div key={asset.id} className="stack" style={{ gap: 4 }}>
-                        <AuthedImage
-                          path={`/posts/${editing.id}/media/${asset.id}/file`}
-                          alt={asset.file_name}
-                        />
-                        <span className="muted" style={{ fontSize: "0.72rem" }}>
-                          {formatBytes(asset.file_size, locale)}
-                        </span>
-                        <Button
-                          variant="danger"
-                          small
-                          onClick={() => deleteMedia(asset.id)}
-                          type="button"
-                        >
-                          Remove
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-                <input
-                  ref={fileInput}
-                  className="file-input"
-                  type="file"
-                  accept="image/png,image/jpeg,image/gif,image/webp"
-                  onChange={(event) => uploadMedia(event.target.files?.[0])}
-                  disabled={uploading}
-                  aria-label={t("Upload images")}
-                />
-                {uploading ? <span className="muted">{t("Uploading…")}</span> : null}
-              </div>
-            </Field>
-          ) : (
-            <span className="muted" style={{ fontSize: "0.82rem" }}>
-              Save the draft first to attach images.
-            </span>
-          )}
+          <Field
+            label="Images"
+            hint={`PNG, JPEG, GIF or WEBP up to the configured size (max ${MAX_IMAGES} images).`}
+          >
+            <div className="stack">
+              {editing && editing.media.length > 0 ? (
+                <div className="media-grid">
+                  {editing.media.map((asset) => (
+                    <div key={asset.id} className="stack" style={{ gap: 4 }}>
+                      <AuthedImage
+                        path={`/posts/${editing.id}/media/${asset.id}/file`}
+                        alt={asset.file_name}
+                      />
+                      <span className="muted" style={{ fontSize: "0.72rem" }}>
+                        {formatBytes(asset.file_size, locale)}
+                      </span>
+                      <Button
+                        variant="danger"
+                        small
+                        onClick={() => deleteMedia(asset.id)}
+                        type="button"
+                      >
+                        Remove
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <span className="muted" style={{ fontSize: "0.82rem" }}>
+                  No images attached yet.
+                </span>
+              )}
+              <input
+                ref={fileInput}
+                className="file-input"
+                type="file"
+                accept="image/png,image/jpeg,image/gif,image/webp"
+                multiple
+                onChange={(event) => uploadMedia(Array.from(event.target.files ?? []))}
+                disabled={uploading}
+                aria-label={t("Upload images")}
+              />
+              {uploading ? <span className="muted">{t("Uploading…")}</span> : null}
+            </div>
+          </Field>
 
           <div>
             <div className="field-label" style={{ marginBottom: 6 }}>
