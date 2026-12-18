@@ -130,6 +130,24 @@ features:
     flows: ["Read KPIs after activity.", "Jump into recent activity entries."]
     verifications: ["verified in the running app (KPIs reflected the published target)"]
 
+  - id: "crm-lite"
+    name: "CRM-lite: contacts and appointments"
+    summary: "Tracks leads/contacts with campaign/post/group/target attribution and books timezone-aware appointments linked to them, with funnel metrics and CSV/JSON export."
+    certainty: "confirmed"
+    entrypoints: ["backend/app/modules/crm/router.py", "frontend/src/app/(dashboard)/contacts/page.tsx", "frontend/src/app/(dashboard)/appointments/page.tsx"]
+    components: ["CrmService", "CrmRepository", "appointment transition rules", "CRM export renderer"]
+    rules:
+      [
+        "Contacts are attributed to a campaign, post, group/page or target execution; every referenced id is validated against the current tenant.",
+        "Attribution names are snapshotted at creation so metrics and export survive upstream deletion (foreign keys are ON DELETE SET NULL).",
+        "Appointment times are stored in UTC and displayed in the appointment's IANA timezone.",
+        "Appointment transitions are validated: SCHEDULED -> COMPLETED/CANCELLED/NO_SHOW, CANCELLED/NO_SHOW -> SCHEDULED (rebook), COMPLETED is terminal.",
+        "Every contact and appointment change is recorded in the activity log.",
+        "Meta groups expose no official API for comments/DMs/lead forms, so group-origin leads are captured manually; Meta Lead Ads for Pages is deferred.",
+      ]
+    flows: ["Create a contact and attach a campaign/group/post origin.", "Search and filter contacts by status or source.", "Book an appointment for a contact in a timezone.", "Complete, cancel, no-show or rebook an appointment.", "Read conversion metrics by source and campaign.", "Export contacts or appointments as CSV or JSON."]
+    verifications: ["backend/tests/unit/test_crm_domain.py", "backend/tests/integration/test_crm_api.py", "e2e/tests/crm.spec.ts"]
+
   - id: "frontend-shell"
     name: "Frontend shell and routing guard"
     summary: "Next.js App Router dashboard with sidebar navigation, auth guard and shared UI primitives."
