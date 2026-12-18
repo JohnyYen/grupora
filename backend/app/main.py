@@ -14,6 +14,7 @@ from app.modules.auth.router import router as auth_router
 from app.modules.billing.router import router as billing_router
 from app.modules.campaigns.router import router as campaigns_router
 from app.modules.content.router import router as content_router
+from app.modules.crm.router import router as crm_router
 from app.modules.executions.router import router as executions_router
 from app.modules.groups.router import router as groups_router
 from app.modules.history.router import router as history_router
@@ -65,6 +66,7 @@ def create_app() -> FastAPI:
         content_router,
         campaigns_router,
         executions_router,
+        crm_router,
         history_router,
         onboarding_router,
         overview_router,

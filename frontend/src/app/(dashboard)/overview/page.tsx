@@ -105,6 +105,23 @@ export default function OverviewPage() {
               tone="warning"
               hint="unknown or requires action"
             />
+            <StatCard
+              label="Contacts"
+              value={data.crm.contacts_total}
+              hint={`${data.crm.contacts_new} new`}
+            />
+            <StatCard
+              label="Appointments"
+              value={data.crm.appointments_scheduled}
+              tone="warning"
+              hint="scheduled"
+            />
+            <StatCard
+              label="Conversion"
+              value={`${(data.crm.conversion_rate * 100).toFixed(1)}%`}
+              tone="success"
+              hint={`${data.crm.contacts_converted} converted`}
+            />
           </div>
 
           <div className="grid-2">

@@ -113,6 +113,7 @@ Grupora registra diez destinos individuales y administra el estado de cada uno, 
 | Publishing Engine | Ejecución de trabajos de publicación |
 | Execution Monitor | Seguimiento de resultados |
 | History | Registro histórico |
+| CRM-lite | Contactos/leads y citas con atribución de origen |
 | Settings | Configuración general |
 
 ## 3.2. Dashboard
@@ -392,6 +393,37 @@ Configuración general:
 - Configuración de la cuenta.
 - Parámetros de los adaptadores.
 - Políticas de reintentos.
+
+## 3.12. CRM-lite (Contactos y Citas)
+
+Registro ligero de las personas que responden a las publicaciones y de las citas generadas.
+
+### Contactos / Leads
+
+- Alta, edición y baja de contactos con nombre, email, teléfono, notas y etiquetas.
+- Estado del embudo: `NEW`, `CONTACTED`, `QUALIFIED`, `APPOINTMENT_SCHEDULED`, `CONVERTED`, `LOST`.
+- Origen (`source`): `MANUAL`, `FORM`, `IMPORT`, `META_LEAD_FORM`, `OTHER`.
+- Atribución de origen a campaña, publicación, grupo/página y destino de ejecución; se guarda un snapshot legible de los nombres para que sobreviva al borrado del origen.
+- Búsqueda por nombre/email/teléfono, filtros por estado, origen y atribución, y paginación.
+- Cada alta, cambio de estado y baja queda registrada en el historial de actividad.
+
+### Citas (Appointments)
+
+- Citas vinculadas a un contacto, con fecha/hora local, zona horaria IANA, estado y notas.
+- La hora se almacena en UTC y se muestra en la zona horaria de la cita.
+- Estados: `SCHEDULED`, `COMPLETED`, `CANCELLED`, `NO_SHOW`, con transiciones validadas (`SCHEDULED → COMPLETED/CANCELLED/NO_SHOW`, reprogramable desde `CANCELLED`/`NO_SHOW`, `COMPLETED` final).
+
+### Métricas y exportación
+
+- Tarjetas en el dashboard: total de contactos, citas programadas y tasa de conversión.
+- Métricas de conversión por origen y por campaña.
+- Exportación CSV/JSON de contactos y de citas.
+
+### Limitaciones explícitas (Meta)
+
+- Los **grupos** de Facebook no exponen una API oficial para comentarios, mensajes directos ni formularios de leads: los leads originados en grupos se capturan manualmente o desde una fuente externa.
+- Los formularios de leads de Meta para **Páginas** quedan fuera de este módulo por ahora (requieren permisos oficiales y revisión de la app).
+- No se hace scraping de comentarios/mensajes ni se envían mensajes masivos.
 
 ---
 

@@ -236,6 +236,14 @@ export interface ActivityPage {
   pages: number;
 }
 
+export interface CrmStats {
+  contacts_total: number;
+  contacts_new: number;
+  contacts_converted: number;
+  appointments_scheduled: number;
+  conversion_rate: number;
+}
+
 export interface Overview {
   groups: { total: number; active: number };
   posts: { total: number; drafts: number };
@@ -249,6 +257,91 @@ export interface Overview {
     target_count: number;
   }[];
   recent_activity: ActivityEntry[];
+  crm: CrmStats;
+}
+
+export type ContactSource = "MANUAL" | "FORM" | "IMPORT" | "META_LEAD_FORM" | "OTHER";
+export type ContactStatus =
+  | "NEW"
+  | "CONTACTED"
+  | "QUALIFIED"
+  | "APPOINTMENT_SCHEDULED"
+  | "CONVERTED"
+  | "LOST";
+export type AppointmentStatus = "SCHEDULED" | "COMPLETED" | "CANCELLED" | "NO_SHOW";
+
+export interface Contact {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  source: ContactSource;
+  status: ContactStatus;
+  campaign_id: string | null;
+  post_id: string | null;
+  group_id: string | null;
+  target_id: string | null;
+  source_snapshot: {
+    campaign_name?: string;
+    group_name?: string;
+    post_title?: string;
+  };
+  notes: string | null;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ContactPage {
+  items: Contact[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
+export interface Appointment {
+  id: string;
+  contact_id: string;
+  scheduled_at: string;
+  timezone: string;
+  status: AppointmentStatus;
+  notes: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AppointmentPage {
+  items: Appointment[];
+  total: number;
+  page: number;
+  page_size: number;
+  pages: number;
+}
+
+export interface SourceMetric {
+  source: string;
+  total: number;
+  converted: number;
+  conversion_rate: number;
+}
+
+export interface CampaignMetric {
+  campaign_id: string | null;
+  campaign_name: string;
+  total: number;
+  converted: number;
+  conversion_rate: number;
+}
+
+export interface CrmMetrics {
+  contacts_total: number;
+  contacts_new: number;
+  contacts_converted: number;
+  appointments_scheduled: number;
+  conversion_rate: number;
+  by_source: SourceMetric[];
+  by_campaign: CampaignMetric[];
 }
 
 export interface Settings {

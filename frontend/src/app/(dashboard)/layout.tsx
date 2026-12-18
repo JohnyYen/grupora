@@ -9,13 +9,19 @@ import { useI18n } from "@/features/i18n/i18n-context";
 import { Button, Spinner } from "@/components/ui";
 import type { MessageId } from "@/lib/i18n";
 
-const NAV: { href: string; label: MessageId; icon: string }[] = [
+type NavItem =
+  | { href: string; icon: string; label: MessageId }
+  | { href: string; icon: string; text: string };
+
+const NAV: NavItem[] = [
   { href: "/overview", label: "Overview", icon: "◈" },
   { href: "/groups", label: "Groups", icon: "◎" },
   { href: "/posts", label: "Posts", icon: "✎" },
   { href: "/campaigns", label: "Campaigns", icon: "➤" },
   { href: "/calendar", label: "Calendar", icon: "▦" },
   { href: "/executions", label: "Executions", icon: "⚙" },
+  { href: "/contacts", text: "Contacts", icon: "☎" },
+  { href: "/appointments", text: "Appointments", icon: "▣" },
   { href: "/history", label: "History", icon: "◷" },
   { href: "/settings", label: "Settings", icon: "⚒" },
 ];
@@ -66,7 +72,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 <span className="nav-icon" aria-hidden>
                   {item.icon}
                 </span>
-                {t(item.label)}
+                {"label" in item ? t(item.label) : item.text}
               </Link>
             );
           })}
