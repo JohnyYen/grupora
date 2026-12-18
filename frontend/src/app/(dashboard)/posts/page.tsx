@@ -28,7 +28,16 @@ import type { Post, PostPage, PostStatus } from "@/lib/types";
 
 const MAX_CONTENT = 63206;
 
-type RowAction = "duplicate" | "delete";
+const STATUS_DESCRIPTIONS: Record<PostStatus, string> = {
+  DRAFT: "Draft — work in progress, not published.",
+  READY: "Ready — approved for scheduling.",
+  ARCHIVED: "Archived — inactive and hidden from scheduling.",
+};
+
+const STATUS_LEGEND =
+  "Draft = work in progress · Ready = approved for scheduling · Archived = inactive";
+
+type RowAction = "duplicate" | "delete" | "status";
 
 interface RowBusy {
   id: string;
@@ -210,6 +219,21 @@ export default function PostsPage() {
     }
   }
 
+  async function changeStatus(post: Post, status: PostStatus) {
+    if (status === post.status) return;
+    setBusy({ id: post.id, action: "status" });
+    setNotice(null);
+    try {
+      await api<Post>(`/posts/${post.id}`, { method: "PATCH", json: { status } });
+      setNotice({ tone: "success", message: `Status changed to ${humanize(status)}.` });
+      await reload();
+    } catch (err) {
+      setNotice({ tone: "error", message: errorMessage(err) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
   return (
     <div className="stack">
       <PageHeader
@@ -243,6 +267,10 @@ export default function PostsPage() {
           <option value="ARCHIVED">{t("Archived")}</option>
         </Select>
       </div>
+
+      <p className="muted" style={{ fontSize: "0.82rem" }}>
+        {STATUS_LEGEND}
+      </p>
 
       {error ? <ErrorBox message={error} /> : null}
       {notice ? (
@@ -308,7 +336,22 @@ export default function PostsPage() {
                         <td>{localizedSystemText(locale, humanize(post.content_type))}</td>
                         <td>{new Intl.NumberFormat(locale).format(post.media.length)}</td>
                         <td>
-                          <StatusBadge status={post.status} />
+                          <div className="stack" style={{ gap: 6 }}>
+                            <StatusBadge status={post.status} />
+                            <Select
+                              aria-label={`Change status for "${post.title}"`}
+                              value={post.status}
+                              disabled={rowBusy}
+                              aria-busy={rowBusy && busy?.action === "status"}
+                              onChange={(event) =>
+                                changeStatus(post, event.target.value as PostStatus)
+                              }
+                            >
+                              <option value="DRAFT">Draft</option>
+                              <option value="READY">Ready</option>
+                              <option value="ARCHIVED">Archived</option>
+                            </Select>
+                          </div>
                         </td>
                         <td className="muted">{formatDateTime(post.updated_at, undefined, locale)}</td>
                         <td>
@@ -369,7 +412,7 @@ export default function PostsPage() {
               Close
             </Button>
             <Button type="submit" form="post-form" loading={saving}>
-              {editing ? "Save" : "Create draft"}
+              {editing ? "Save changes" : "Create draft"}
             </Button>
           </>
         }
@@ -384,7 +427,10 @@ export default function PostsPage() {
               />
             </Field>
             {editing ? (
-              <Field label="Status">
+              <Field
+                label="Status"
+                hint={STATUS_DESCRIPTIONS[postStatus] ?? "Choose the post status."}
+              >
                 <Select
                   value={postStatus}
                   onChange={(event) => setPostStatus(event.target.value as PostStatus)}
@@ -396,6 +442,12 @@ export default function PostsPage() {
               </Field>
             ) : null}
           </div>
+
+          {!editing ? (
+            <p className="muted" style={{ fontSize: "0.82rem" }}>
+              New posts start as Draft. Mark them Ready once approved for scheduling.
+            </p>
+          ) : null}
 
           <Field
             label="Content"
