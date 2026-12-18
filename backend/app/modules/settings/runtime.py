@@ -10,6 +10,7 @@ from app.core.config.settings import settings
 from app.modules.settings.models import AppSetting
 
 DEFAULTS: dict[str, object] = {
+    "language": None,
     "timezone": settings.default_timezone,
     "scheduler_interval_seconds": settings.scheduler_interval_seconds,
     "max_attempts": settings.default_max_attempts,

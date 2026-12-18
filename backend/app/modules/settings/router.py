@@ -22,6 +22,7 @@ def _build_read(request: Request, values: dict[str, object]) -> SettingsRead:
     runtime = getattr(request.app.state, "scheduler", scheduler_runtime)
     status = runtime.status()
     return SettingsRead(
+        language=values.get("language"),
         timezone=str(values.get("timezone", "UTC")),
         max_attempts=int(values.get("max_attempts", 3) or 3),
         retry_backoff_seconds=int(values.get("retry_backoff_seconds", 60) or 0),

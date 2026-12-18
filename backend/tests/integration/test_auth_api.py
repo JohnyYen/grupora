@@ -27,6 +27,7 @@ async def test_setup_is_one_time_and_login_works(client: AsyncClient) -> None:
         "/api/auth/login", json={"email": "owner@example.com", "password": "wrong-pass"}
     )
     assert bad_login.status_code == 401
+    assert bad_login.json()["code"] == "invalid_credentials"
 
     login = await client.post(
         "/api/auth/login", json={"email": "owner@example.com", "password": "supersecret1"}

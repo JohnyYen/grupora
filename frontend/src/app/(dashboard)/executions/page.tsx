@@ -20,6 +20,8 @@ import {
 } from "@/components/ui";
 import { api } from "@/lib/api";
 import { errorMessage, formatDateTime, humanize } from "@/lib/format";
+import { useI18n } from "@/features/i18n/i18n-context";
+import { localizedSystemText } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type {
   Execution,
@@ -50,6 +52,7 @@ const STATUSES: TargetStatus[] = [
 ];
 
 export default function ExecutionsPage() {
+  const { locale, t } = useI18n();
   const [statusFilter, setStatusFilter] = useState<"" | TargetStatus>("");
   const [page, setPage] = useState(1);
 
@@ -99,7 +102,7 @@ export default function ExecutionsPage() {
       await api(`/executions/targets/${target.id}/${action}`, { method: "POST" });
       setActionNotice({
         tone: "success",
-        message: action === "retry" ? "Target queued for retry." : "Target cancelled.",
+        message: t(action === "retry" ? "Target queued for retry." : "Target cancelled."),
       });
       await reload();
     } catch (err) {
@@ -142,7 +145,7 @@ export default function ExecutionsPage() {
       setConfirmOutcome(null);
       setActionNotice({
         tone: "success",
-        message: outcome === "PUBLISHED" ? "Target marked published." : "Target marked failed.",
+        message: t(outcome === "PUBLISHED" ? "Target marked published." : "Target marked failed."),
       });
       await reload();
     } catch (err) {
@@ -178,7 +181,7 @@ export default function ExecutionsPage() {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
     } catch {
-      setPackageError("Clipboard unavailable; select the text manually.");
+      setPackageError(t("Clipboard unavailable; select the text manually."));
     }
   }
 
@@ -186,7 +189,7 @@ export default function ExecutionsPage() {
     <div className="stack">
       <PageHeader
         title="Executions"
-        subtitle={`Per-destination state. Timestamps use ${executionTimezone}. Unknown outcomes are never retried automatically.`}
+        subtitle={t("Per-destination state. Timestamps use {timezone}. Unknown outcomes are never retried automatically.", { timezone: executionTimezone })}
         actions={
           <Button variant="secondary" loading={loading} onClick={() => void reload()}>
             Refresh
@@ -196,33 +199,33 @@ export default function ExecutionsPage() {
 
       <div className="toolbar">
         <label className="field" style={{ minWidth: 220 }}>
-          <span className="field-label">Filter executions by status</span>
+          <span className="field-label">{t("Filter executions by status")}</span>
         <Select
-          aria-label="Filter executions by status"
+          aria-label={t("Filter executions by status")}
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | TargetStatus);
             setPage(1);
           }}
         >
-          <option value="">All statuses</option>
+          <option value="">{t("All statuses")}</option>
           {STATUSES.map((status) => (
             <option key={status} value={status}>
-              {humanize(status)}
+              {localizedSystemText(locale, humanize(status))}
             </option>
           ))}
         </Select>
         </label>
         <span className="muted" style={{ fontSize: "0.82rem" }}>
           {lastUpdated
-            ? `Last updated ${formatDateTime(lastUpdated.toISOString(), executionTimezone)} · refreshes every 30 seconds`
-            : "Refreshing every 30 seconds"}
+            ? t("Last updated {datetime} · refreshes every 30 seconds", { datetime: formatDateTime(lastUpdated.toISOString(), executionTimezone, locale) })
+            : t("Refreshing every 30 seconds")}
         </span>
       </div>
 
       {error ? <ErrorBox message={error} /> : null}
       {settings.error ? (
-        <ErrorBox message={`Could not load the saved timezone: ${settings.error}`} />
+        <ErrorBox message={t("Could not load the saved timezone: {error}", { error: settings.error })} />
       ) : null}
       {actionNotice ? (
         <Notice tone={actionNotice.tone} onClose={() => setActionNotice(null)}>
@@ -253,13 +256,13 @@ export default function ExecutionsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Group</th>
-                    <th>Campaign</th>
-                    <th>Scheduled</th>
-                    <th>Status</th>
-                    <th>Attempts</th>
-                    <th>Last error</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
+                    <th>{t("Group")}</th>
+                    <th>{t("Campaign")}</th>
+                    <th>{t("Scheduled")}</th>
+                    <th>{t("Status")}</th>
+                    <th>{t("Attempts")}</th>
+                    <th>{t("Last error")}</th>
+                    <th style={{ textAlign: "right" }}>{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -279,13 +282,13 @@ export default function ExecutionsPage() {
                         )}
                       </td>
                       <td>{target.campaign_name}</td>
-                      <td>{formatDateTime(target.scheduled_at, executionTimezone)}</td>
+                      <td>{formatDateTime(target.scheduled_at, executionTimezone, locale)}</td>
                       <td>
                         <StatusBadge status={target.status} />
                       </td>
-                      <td>{target.attempt_count}</td>
+                      <td>{new Intl.NumberFormat(locale).format(target.attempt_count)}</td>
                       <td className="cell-error" title={target.last_error ?? undefined}>
-                        {target.last_error ?? "—"}
+                        {target.last_error ? localizedSystemText(locale, target.last_error) : "—"}
                       </td>
                       <td>
                         <div
@@ -374,12 +377,12 @@ export default function ExecutionsPage() {
       >
         {packageError ? <ErrorBox message={packageError} /> : null}
         {packageTarget?.status === "UNKNOWN" ? (
-          <Notice tone="error">
-            Publication outcome is unknown. This post may already be live. Check the destination before publishing again; only mark it failed after confirming the post is absent.
+            <Notice tone="error">
+            {t("Publication outcome is unknown. This post may already be live. Check the destination before publishing again; only mark it failed after confirming the post is absent.")}
           </Notice>
         ) : packageTarget?.status === "REQUIRES_ACTION" ? (
           <Notice tone="info">
-            Publish this approved package at the destination, then record whether it was published or failed.
+            {t("Publish this approved package at the destination, then record whether it was published or failed.")}
           </Notice>
         ) : null}
         {!packageData ? (
@@ -420,8 +423,8 @@ export default function ExecutionsPage() {
               <Button variant="secondary" small onClick={() => copyText(packageData.text)}>
                 {copied ? "Copied ✓" : "Copy text"}
               </Button>
-              <span className="muted" style={{ fontSize: "0.8rem" }}>
-                Title: {packageData.title || "—"}
+                <span className="muted" style={{ fontSize: "0.8rem" }}>
+                {t("Title: {title}", { title: packageData.title || "—" })}
               </span>
             </div>
 
@@ -447,7 +450,7 @@ export default function ExecutionsPage() {
               <ul className="list-plain">
                 {packageData.instructions.map((instruction) => (
                   <li key={instruction} className="list-row">
-                    {instruction}
+                {localizedSystemText(locale, instruction)}
                   </li>
                 ))}
               </ul>
@@ -457,11 +460,11 @@ export default function ExecutionsPage() {
             (packageTarget.status === "UNKNOWN" ||
               packageTarget.status === "REQUIRES_ACTION") ? (
               <Field label="Resolution note" hint="Recorded in the history with your decision.">
-                <Textarea
+                  <Textarea
                   style={{ minHeight: 60 }}
                   value={resolveNote}
                   onChange={(event) => setResolveNote(event.target.value)}
-                  placeholder="e.g. checked the group, nothing was published"
+                  placeholder={t("e.g. checked the group, nothing was published")}
                 />
               </Field>
             ) : null}
@@ -487,20 +490,20 @@ export default function ExecutionsPage() {
             </div>
             <div className="form-grid-2">
               <div>
-                <div className="field-label">Scheduled</div>
-                {formatDateTime(detailsTarget.scheduled_at, executionTimezone)}
+              <div className="field-label">{t("Scheduled")}</div>
+                {formatDateTime(detailsTarget.scheduled_at, executionTimezone, locale)}
               </div>
               <div>
-                <div className="field-label">Completed</div>
-                {formatDateTime(detailsTarget.completed_at, executionTimezone)}
+                <div className="field-label">{t("Completed")}</div>
+                {formatDateTime(detailsTarget.completed_at, executionTimezone, locale)}
               </div>
               <div>
-                <div className="field-label">Idempotency key</div>
+                <div className="field-label">{t("Idempotency key")}</div>
                 <span className="mono">{detailsTarget.idempotency_key}</span>
               </div>
               <div>
-                <div className="field-label">Attempts</div>
-                {detailsTarget.attempt_count}
+                <div className="field-label">{t("Attempts")}</div>
+                {new Intl.NumberFormat(locale).format(detailsTarget.attempt_count)}
               </div>
             </div>
             {detailsTarget.last_error ? (
@@ -509,7 +512,7 @@ export default function ExecutionsPage() {
 
             <div>
               <div className="field-label" style={{ marginBottom: 8 }}>
-                Attempt history
+                {t("Attempt history")}
               </div>
               {attemptsError ? <ErrorBox message={attemptsError} /> : null}
               {attempts === null ? (
@@ -532,24 +535,24 @@ export default function ExecutionsPage() {
                     <thead>
                       <tr>
                         <th>#</th>
-                        <th>Adapter</th>
-                        <th>Status</th>
-                        <th>Started</th>
-                        <th>Finished</th>
-                        <th>External ref</th>
-                        <th>Error</th>
+                        <th>{t("Adapter")}</th>
+                        <th>{t("Status")}</th>
+                        <th>{t("Started")}</th>
+                        <th>{t("Finished")}</th>
+                        <th>{t("External ref")}</th>
+                        <th>{t("Error")}</th>
                       </tr>
                     </thead>
                     <tbody>
                       {attempts.map((attempt) => (
                         <tr key={attempt.id}>
-                          <td>{attempt.attempt_number}</td>
-                          <td>{attempt.adapter}</td>
+                          <td>{new Intl.NumberFormat(locale).format(attempt.attempt_number)}</td>
+                          <td>{localizedSystemText(locale, attempt.adapter)}</td>
                           <td>
                             <StatusBadge status={attempt.status} />
                           </td>
-                          <td>{formatDateTime(attempt.started_at, executionTimezone)}</td>
-                          <td>{formatDateTime(attempt.finished_at, executionTimezone)}</td>
+                          <td>{formatDateTime(attempt.started_at, executionTimezone, locale)}</td>
+                          <td>{formatDateTime(attempt.finished_at, executionTimezone, locale)}</td>
                           <td className="mono">{attempt.external_reference ?? "—"}</td>
                           <td className="cell-error">{attempt.error_message ?? "—"}</td>
                         </tr>
@@ -565,7 +568,7 @@ export default function ExecutionsPage() {
 
       <Modal
         open={confirmOutcome !== null}
-        title={confirmOutcome === "PUBLISHED" ? "Confirm published outcome" : "Confirm failed outcome"}
+        title={t(confirmOutcome === "PUBLISHED" ? "Confirm published outcome" : "Confirm failed outcome")}
         onClose={() => setConfirmOutcome(null)}
         footer={
           <>
@@ -577,7 +580,7 @@ export default function ExecutionsPage() {
               loading={busyId === packageTarget?.id}
               onClick={commitResolution}
             >
-              Confirm {confirmOutcome === "PUBLISHED" ? "published" : "failed"}
+              {t(confirmOutcome === "PUBLISHED" ? "Confirm published" : "Confirm failed")}
             </Button>
           </>
         }
@@ -585,12 +588,12 @@ export default function ExecutionsPage() {
         {packageError ? <ErrorBox message={packageError} /> : null}
         {packageTarget?.status === "UNKNOWN" ? (
           confirmOutcome === "PUBLISHED" ? (
-            <p>Confirm that you found this post on the destination and are recording it as published.</p>
+                    <p>{t("Confirm that you found this post on the destination and are recording it as published.")}</p>
           ) : (
-            <p>Confirm that you checked the destination and the post is absent. Marking it failed makes retry possible.</p>
+                    <p>{t("Confirm that you checked the destination and the post is absent. Marking it failed makes retry possible.")}</p>
           )
         ) : (
-          <p>Confirm this is the outcome you want to record for the destination.</p>
+          <p>{t("Confirm this is the outcome you want to record for the destination.")}</p>
         )}
       </Modal>
     </div>

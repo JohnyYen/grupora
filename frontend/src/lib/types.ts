@@ -252,6 +252,7 @@ export interface Overview {
 }
 
 export interface Settings {
+  language: "en" | "es" | null;
   timezone: string;
   max_attempts: number;
   retry_backoff_seconds: number;

@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useEffect, useState } from "react";
 
 import { useAuth } from "@/features/auth/auth-context";
+import { useI18n } from "@/features/i18n/i18n-context";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { Button, ErrorBox, Field, Input } from "@/components/ui";
 
 export default function LoginPage() {
   const { login, user, ready } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -50,13 +52,13 @@ export default function LoginPage() {
             <span className="brand-mark">G</span>
             <h1>Grupora</h1>
           </div>
-          <p className="muted">One post. Every community. One place.</p>
+          <p className="muted">{t("One post. Every community. One place.")}</p>
         </div>
 
         {setupRequired ? (
           <div className="notice">
-            No owner account exists yet.{" "}
-            <Link href="/setup">Create the first account</Link>.
+            {t("No owner account exists yet.")}{" "}
+            <Link href="/setup">{t("Create the first account")}</Link>.
           </div>
         ) : null}
 

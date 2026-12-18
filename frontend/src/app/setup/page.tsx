@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 
 import { useAuth } from "@/features/auth/auth-context";
+import { useI18n } from "@/features/i18n/i18n-context";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
 import { Button, ErrorBox, Field, Input } from "@/components/ui";
 
 export default function SetupPage() {
   const { setup } = useAuth();
+  const { t } = useI18n();
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -42,7 +44,7 @@ export default function SetupPage() {
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (password !== confirm) {
-      setError("Passwords do not match");
+      setError(t("Passwords do not match"));
       return;
     }
     setBusy(true);
@@ -63,24 +65,24 @@ export default function SetupPage() {
         <div className="auth-title">
           <div className="row gap">
             <span className="brand-mark">G</span>
-            <h1>Create owner account</h1>
+            <h1>{t("Create owner account")}</h1>
           </div>
           <p className="muted">
-            This installation has a single owner. The setup is available only once.
+            {t("This installation has a single owner. The setup is available only once.")}
           </p>
         </div>
 
         {allowed === false ? (
           <div className="warning-box">
-            Setup is already complete. <Link href="/login">Sign in instead</Link>.
+          {t("Setup is already complete.")} <Link href="/login">{t("Sign in instead")}</Link>.
           </div>
         ) : null}
 
         {statusError ? (
           <div className="stack">
-            <ErrorBox message={`Could not check setup status: ${statusError}`} />
+            <ErrorBox message={t("Could not check setup status: {error}", { error: statusError })} />
             <Button type="button" variant="secondary" loading={statusLoading} onClick={checkSetupStatus}>
-              Retry connection
+              {t("Retry connection")}
             </Button>
           </div>
         ) : null}
@@ -94,7 +96,7 @@ export default function SetupPage() {
             onChange={(event) => setEmail(event.target.value)}
           />
         </Field>
-        <Field label="Password" hint="At least 8 characters.">
+        <Field label="Password" hint={t("At least 8 characters.")}>
           <Input
             type="password"
             required
@@ -104,7 +106,7 @@ export default function SetupPage() {
             onChange={(event) => setPassword(event.target.value)}
           />
         </Field>
-        <Field label="Confirm password" hint={mismatch ? "Passwords do not match." : undefined}>
+        <Field label="Confirm password" hint={mismatch ? t("Passwords do not match.") : undefined}>
           <Input
             type="password"
             required

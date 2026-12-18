@@ -144,6 +144,19 @@ Backend settings are environment variables prefixed with `GRUPORA_` (see [backen
 
 Frontend needs one variable at build time: `NEXT_PUBLIC_API_URL` (default `http://localhost:8000/api`).
 
+## Internationalization
+
+The frontend supports English (`en`) and Spanish (`es`). English copy keys live in `frontend/src/lib/messages/en.json`; Spanish translations live under the same English source-string keys in `frontend/src/lib/messages/es.json`. The typed `t()` helper interpolates values and `plural()` selects a locale-aware plural form. Missing entries fall back to English, and `npm run test:i18n` checks catalog coverage and locale behavior.
+
+The language selector is in Settings. It switches the UI immediately, saves the local preference, and persists the explicit preference in `/api/settings`. Locale resolution is saved settings, localStorage, browser language, then English. API timestamps remain ISO/UTC; UI date, time and number formatting uses `Intl` with the selected locale. User-authored posts, group names and other content are never translated.
+
+To add a locale:
+
+1. Add its locale code to `LOCALES` in `frontend/src/lib/i18n.ts` and include it in `normalizeLocale` / `resolveLocale`.
+2. Add a complete catalog in `frontend/src/lib/messages/<locale>.json`, using every English source-string key from `en.json`; preserve interpolation placeholders exactly.
+3. Add the locale to the Settings selector and backend `Literal` setting type in `backend/app/modules/settings/schemas.py`.
+4. Add formatter/error and browser coverage as needed, then run `cd frontend && npm run test:i18n && npm run typecheck && npm run build`.
+
 ## Testing
 
 ```bash

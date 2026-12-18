@@ -73,7 +73,7 @@ class AuthService:
     async def login(self, data: LoginRequest) -> tuple[User, str, datetime]:
         user = await self.users.get_by_email(str(data.email))
         if user is None or not verify_password(data.password, user.password_hash):
-            raise AuthenticationError("Invalid email or password")
+            raise AuthenticationError("Invalid email or password", code="invalid_credentials")
         if not user.is_active:
             raise AuthenticationError("User account is disabled")
         token, expires_at = await self._issue_token(user)

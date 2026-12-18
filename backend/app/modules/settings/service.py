@@ -33,6 +33,8 @@ class SettingsService:
     async def update(
         self, tenant_id: uuid.UUID, actor_id: uuid.UUID, data: SettingsUpdate
     ) -> dict[str, object]:
+        if data.language is not None:
+            await self._upsert(tenant_id, actor_id, "language", data.language)
         if data.timezone is not None:
             parse_timezone(data.timezone)
             await self._upsert(tenant_id, actor_id, "timezone", data.timezone)
