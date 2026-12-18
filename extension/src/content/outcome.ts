@@ -1,0 +1,72 @@
+import { findEditor } from "./composer.ts";
+import { normalizeText } from "./selectors.ts";
+
+/** Post-submit outcome detection on the group page. */
+
+export type PageOutcome =
+  | { kind: "success"; note?: string }
+  | { kind: "failure"; reason: string }
+  | { kind: "pending" };
+
+interface Signal {
+  phrases: readonly string[];
+  note: string;
+}
+
+const SUCCESS_SIGNALS: readonly Signal[] = [
+  { phrases: ["your post is now published", "post published", "your post was published"], note: "post published" },
+  { phrases: ["your post is pending approval", "pending approval", "waiting for approval", "requires approval"], note: "post submitted, pending moderator approval" },
+  { phrases: ["publicación publicada", "tu publicación se publicó", "se publicó tu publicación"], note: "post published" },
+  { phrases: ["pendiente de aprobación", "en espera de aprobación"], note: "post submitted, pending moderator approval" },
+];
+
+const FAILURE_SIGNALS: readonly Signal[] = [
+  { phrases: ["couldn't be posted", "couldn't post", "could not post", "wasn't posted", "not posted", "failed to post"], note: "facebook_rejected_post" },
+  { phrases: ["something went wrong", "try again"], note: "facebook_error" },
+  { phrases: ["don't have permission", "not allowed to post", "can't post in this group", "cannot post in this group"], note: "not_allowed_in_group" },
+  { phrases: ["community standards", "violates"], note: "community_standards" },
+  { phrases: ["no se pudo publicar", "no pudimos publicar", "algo salió mal", "intenta de nuevo"], note: "facebook_error" },
+  { phrases: ["no tenés permiso", "no tienes permiso"], note: "not_allowed_in_group" },
+];
+
+const CONTAINER_SELECTORS = [
+  '[role="alert"]',
+  '[role="alertdialog"]',
+  '[role="dialog"]',
+  '[aria-live="assertive"]',
+  '[aria-live="polite"]',
+];
+
+function containerText(doc: Document): string {
+  const chunks: string[] = [];
+  for (const selector of CONTAINER_SELECTORS) {
+    for (const node of Array.from(doc.querySelectorAll(selector))) {
+      chunks.push(node.textContent ?? "");
+    }
+  }
+  return normalizeText(chunks.join(" \n "));
+}
+
+export function detectOutcome(doc: Document): PageOutcome {
+  const text = containerText(doc);
+
+  for (const signal of FAILURE_SIGNALS) {
+    if (signal.phrases.some((phrase) => text.includes(normalizeText(phrase)))) {
+      return { kind: "failure", reason: `facebook_error: ${signal.note}` };
+    }
+  }
+
+  for (const signal of SUCCESS_SIGNALS) {
+    if (signal.phrases.some((phrase) => text.includes(normalizeText(phrase)))) {
+      return { kind: "success", note: signal.note };
+    }
+  }
+
+  // Structural fallback: after a submit, a closed composer means Facebook accepted
+  // the post even if the toast already disappeared.
+  if (!findEditor(doc)) {
+    return { kind: "success", note: "composer closed after submit" };
+  }
+
+  return { kind: "pending" };
+}

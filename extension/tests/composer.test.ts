@@ -1,0 +1,122 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  attachFiles,
+  fillText,
+  findCreatePostButton,
+  findEditor,
+  findFileInput,
+  findSubmitButton,
+  isSubmitEnabled,
+  openComposer,
+  waitForSubmitEnabled,
+} from "../src/content/composer.ts";
+import { FakeClock } from "./helpers/clock.ts";
+import { loadFixture, fixtureWindow, plain } from "./helpers/dom.ts";
+import { FakeDataTransfer } from "./helpers/fakes.ts";
+
+function composerDeps(document: Document, clock: FakeClock, timeoutMs = 5_000) {
+  return {
+    doc: document,
+    now: clock.now,
+    sleep: clock.sleep,
+    timeoutMs,
+    createDataTransfer: () => new FakeDataTransfer(),
+  };
+}
+
+test("finds the create-post entry point and opens the composer", async () => {
+  const { document, window } = loadFixture("fake-group-page.html");
+  const clock = new FakeClock();
+  const deps = composerDeps(document, clock);
+
+  assert.ok(findCreatePostButton(document));
+  assert.equal(findEditor(document), null);
+
+  assert.equal(await openComposer(deps), "opened");
+  assert.ok(findEditor(document));
+  assert.equal(fixtureWindow(window).__forcePostError, false);
+});
+
+test("openComposer reports timeout when no entry point exists", async () => {
+  const { document } = loadFixture("checkpoint-page.html");
+  const clock = new FakeClock();
+  assert.equal(await openComposer(composerDeps(document, clock)), "timeout");
+});
+
+test("fills the editor through the paste strategy", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const clock = new FakeClock();
+  const deps = composerDeps(document, clock);
+  await openComposer(deps);
+  const editor = findEditor(document);
+  assert.ok(editor);
+
+  const strategy = await fillText(deps, editor, "Scheduled post for the group");
+  assert.equal(strategy, "paste");
+  assert.match(editor.textContent ?? "", /Scheduled post for the group/);
+});
+
+test("falls back to direct text when paste is not handled", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const clock = new FakeClock();
+  const deps = composerDeps(document, clock);
+  await openComposer(deps);
+  const editor = findEditor(document);
+  assert.ok(editor);
+
+  // Replace the editor with one that has no paste handler, like an editor that
+  // ignores synthetic paste events.
+  const coldEditor = document.createElement("div");
+  coldEditor.setAttribute("contenteditable", "true");
+  coldEditor.setAttribute("role", "textbox");
+  editor.replaceWith(coldEditor);
+
+  const strategy = await fillText(deps, coldEditor, "Fallback text");
+  assert.equal(strategy, "textContent");
+  assert.equal(coldEditor.textContent, "Fallback text");
+});
+
+test("attaches media through the file input with a DataTransfer", async () => {
+  const { document, window } = loadFixture("fake-group-page.html");
+  const clock = new FakeClock();
+  const deps = composerDeps(document, clock);
+  await openComposer(deps);
+
+  const input = findFileInput(document);
+  assert.ok(input);
+  const files = [
+    new File([new Uint8Array([1, 2, 3])], "photo.png", { type: "image/png" }),
+    new File([new Uint8Array([4, 5])], "second.jpg", { type: "image/jpeg" }),
+  ];
+  assert.equal(attachFiles(input, files, deps.createDataTransfer), true);
+  assert.deepEqual(plain(fixtureWindow(window).__attachedFiles), [
+    { name: "photo.png", type: "image/png" },
+    { name: "second.jpg", type: "image/jpeg" },
+  ]);
+});
+
+test("attachFiles reports failure when no DataTransfer is available", () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const input = findFileInput(document);
+  assert.ok(input);
+  const file = new File([new Uint8Array([1])], "photo.png", { type: "image/png" });
+  assert.equal(attachFiles(input, [file], undefined), false);
+});
+
+test("the submit button enables only after the text is filled", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const clock = new FakeClock();
+  const deps = composerDeps(document, clock);
+  await openComposer(deps);
+  const editor = findEditor(document);
+  assert.ok(editor);
+
+  const button = findSubmitButton(document);
+  assert.ok(button);
+  assert.equal(isSubmitEnabled(button), false);
+
+  await fillText(deps, editor, "Ready to post");
+  assert.equal(isSubmitEnabled(button), true);
+  assert.equal(await waitForSubmitEnabled(deps, button), true);
+});

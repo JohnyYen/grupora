@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Grupora Test Group | Facebook</title>
+  </head>
+  <body>
+    <div role="banner" aria-label="Facebook header"><span>facebook</span></div>
+    <div role="main">
+      <h1>Grupora Test Group</h1>
+      <div role="article">
+        <p>Moderator note: if a scheduled post fails, try again later from the dashboard.</p>
+      </div>
+      <div role="button" tabindex="0" id="create-post-btn">Write something...</div>
+    </div>
+
+    <div role="dialog" aria-label="Create post" id="composer-dialog" hidden>
+      <h2>Create post</h2>
+      <div
+        id="editor"
+        contenteditable="true"
+        role="textbox"
+        aria-label="Write something..."
+        data-lexical-editor="true"
+      ></div>
+      <div id="attachment-preview"></div>
+      <input type="file" id="photo-input" accept="image/png,image/jpeg" multiple hidden />
+      <input type="file" id="video-input" accept="video/mp4" hidden />
+      <div id="error-banner" role="alert" hidden></div>
+      <div role="button" id="post-button" aria-label="Post" aria-disabled="true">Post</div>
+    </div>
+
+    <div id="toast-region" aria-live="polite"></div>
+
+    <script>
+      (function () {
+        var dialog = document.getElementById("composer-dialog");
+        var editor = document.getElementById("editor");
+        var postButton = document.getElementById("post-button");
+        var errorBanner = document.getElementById("error-banner");
+        var photoInput = document.getElementById("photo-input");
+        var toastRegion = document.getElementById("toast-region");
+
+        // Hooks the tests flip to simulate Facebook behavior.
+        window.__forcePostError = false;
+        window.__onPostClick = null;
+
+        document.getElementById("create-post-btn").addEventListener("click", function () {
+          dialog.hidden = false;
+          editor.focus();
+        });
+
+        // Facebook's rich editor consumes paste events; the fixture mimics that.
+        editor.addEventListener("paste", function (event) {
+          var text = event.clipboardData ? event.clipboardData.getData("text/plain") : "";
+          if (!text) return;
+          event.preventDefault();
+          editor.textContent = editor.textContent + text;
+          editor.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+
+        editor.addEventListener("input", function () {
+          var hasText = (editor.textContent || "").trim().length > 0;
+          postButton.setAttribute("aria-disabled", hasText ? "false" : "true");
+        });
+
+        photoInput.addEventListener("change", function (event) {
+          var files = Array.prototype.slice.call(event.target.files || []);
+          window.__attachedFiles = files.map(function (file) {
+            return { name: file.name, type: file.type };
+          });
+          document.getElementById("attachment-preview").textContent =
+            window.__attachedFiles
+              .map(function (file) {
+                return file.name;
+              })
+              .join(", ");
+        });
+
+        postButton.addEventListener("click", function () {
+          if (postButton.getAttribute("aria-disabled") === "true") return;
+          if (typeof window.__onPostClick === "function") window.__onPostClick();
+          if (window.__forcePostError) {
+            errorBanner.hidden = false;
+            errorBanner.textContent = "Something went wrong. Your post couldn't be posted.";
+            return;
+          }
+          if (window.__keepComposerOpen) return;
+          dialog.hidden = true;
+          editor.textContent = "";
+          var toast = document.createElement("div");
+          toast.setAttribute("role", "alert");
+          toast.textContent = "Your post is now published.";
+          toastRegion.appendChild(toast);
+        });
+      })();
+    </script>
+  </body>
+</html>
