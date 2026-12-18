@@ -356,3 +356,24 @@ export interface Settings {
   scheduler: { enabled: boolean; running: boolean; interval_seconds: number };
   adapters: string[];
 }
+
+export interface ExtensionSettings {
+  enabled: boolean;
+  max_per_hour: number;
+  max_per_day: number;
+  min_delay_s: number;
+  max_delay_s: number;
+  cooldown_until: string | null;
+}
+
+export interface ExtensionDevice {
+  id: string;
+  name: string;
+  last_seen_at: string | null;
+  revoked_at: string | null;
+}
+
+export interface ExtensionPairingCode {
+  code: string;
+  expires_at: string;
+}

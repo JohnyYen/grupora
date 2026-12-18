@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { StatusBadge } from "@/components/status-badge";
 import {
+  Badge,
   Button,
   Card,
   ConfirmDialog,
@@ -21,7 +22,14 @@ import { errorMessage, formatBytes, formatDateTime, humanize } from "@/lib/forma
 import { useI18n } from "@/features/i18n/i18n-context";
 import { localizedSystemText, type Locale } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
-import type { Account, ConnectionType, Settings } from "@/lib/types";
+import type {
+  Account,
+  ConnectionType,
+  ExtensionDevice,
+  ExtensionPairingCode,
+  ExtensionSettings,
+  Settings,
+} from "@/lib/types";
 
 type AccountAction = "check" | "disconnect" | "delete";
 
@@ -401,6 +409,388 @@ function AccountsCard() {
   );
 }
 
+interface ExtensionNotice {
+  tone: "success" | "error";
+  message: string;
+}
+
+function BrowserExtensionCard() {
+  const { locale, t } = useI18n();
+  const { data, error, loading, reload } = useApi(
+    () => api<ExtensionSettings>("/settings/extension"),
+    []
+  );
+  const {
+    data: devices,
+    error: devicesError,
+    loading: devicesLoading,
+    reload: reloadDevices,
+  } = useApi(() => api<ExtensionDevice[]>("/extension/devices"), []);
+
+  const [enabled, setEnabled] = useState(false);
+  const [maxPerHour, setMaxPerHour] = useState(10);
+  const [maxPerDay, setMaxPerDay] = useState(50);
+  const [minDelay, setMinDelay] = useState(30);
+  const [maxDelay, setMaxDelay] = useState(120);
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [riskOpen, setRiskOpen] = useState(false);
+  const [pairing, setPairing] = useState<ExtensionPairingCode | null>(null);
+  const [pairingBusy, setPairingBusy] = useState(false);
+  const [pairingError, setPairingError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const [deviceNotice, setDeviceNotice] = useState<ExtensionNotice | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<ExtensionDevice | null>(null);
+  const [revoking, setRevoking] = useState(false);
+  const [cooldownUntil, setCooldownUntil] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!data) return;
+    setEnabled(data.enabled);
+    setMaxPerHour(data.max_per_hour);
+    setMaxPerDay(data.max_per_day);
+    setMinDelay(data.min_delay_s);
+    setMaxDelay(data.max_delay_s);
+  }, [data]);
+
+  useEffect(() => {
+    if (!saved) return;
+    const timer = setTimeout(() => setSaved(false), 4000);
+    return () => clearTimeout(timer);
+  }, [saved]);
+
+  useEffect(() => {
+    const until = data?.cooldown_until ?? null;
+    setCooldownUntil(until && new Date(until).getTime() > Date.now() ? until : null);
+  }, [data]);
+
+  async function onSave(event: FormEvent) {
+    event.preventDefault();
+    if (minDelay > maxDelay) {
+      setSaveError(t("The minimum delay cannot be greater than the maximum delay."));
+      return;
+    }
+    setSaving(true);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      await api("/settings/extension", {
+        method: "PATCH",
+        json: {
+          enabled,
+          max_per_hour: maxPerHour,
+          max_per_day: maxPerDay,
+          min_delay_s: minDelay,
+          max_delay_s: maxDelay,
+        },
+      });
+      setSaved(true);
+      await reload();
+    } catch (err) {
+      setSaveError(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function generatePairingCode() {
+    setPairingBusy(true);
+    setPairingError(null);
+    setCopied(false);
+    try {
+      setPairing(
+        await api<ExtensionPairingCode>("/settings/extension/pairing-codes", {
+          method: "POST",
+        })
+      );
+    } catch (err) {
+      setPairingError(errorMessage(err));
+    } finally {
+      setPairingBusy(false);
+    }
+  }
+
+  async function copyPairingCode() {
+    if (!pairing) return;
+    try {
+      await navigator.clipboard.writeText(pairing.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      setPairingError(t("Clipboard unavailable; select the code manually."));
+    }
+  }
+
+  async function revokeDevice() {
+    if (!revokeTarget) return;
+    setRevoking(true);
+    setDeviceNotice(null);
+    try {
+      await api(`/extension/devices/${revokeTarget.id}`, { method: "DELETE" });
+      setDeviceNotice({ tone: "success", message: t("Device revoked.") });
+      await reloadDevices();
+    } catch (err) {
+      setDeviceNotice({ tone: "error", message: errorMessage(err) });
+    } finally {
+      setRevoking(false);
+      setRevokeTarget(null);
+    }
+  }
+
+  return (
+    <Card title="Browser extension" busy={loading && Boolean(data)}>
+      <p className="muted" style={{ marginBottom: 14, fontSize: "0.86rem" }}>
+        {t(
+          "Publish scheduled group posts from your own browser. The extension is optional and only runs while Chrome is open."
+        )}
+      </p>
+
+      {error ? <ErrorBox message={error} /> : null}
+
+      {loading && !data ? (
+        <Spinner label={t("Loading extension settings…")} />
+      ) : data ? (
+        <form className="form-grid" onSubmit={onSave}>
+          <div className="warning-box">
+            {t(
+              "Meta does not authorize automating actions outside its official APIs while you are logged in. Your Facebook account could be restricted. Grupora never stores your Facebook password or session cookies, but the risk is yours to accept."
+            )}
+          </div>
+
+          <div>
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={enabled}
+                onChange={(event) => {
+                  if (event.target.checked) setRiskOpen(true);
+                  else setEnabled(false);
+                }}
+              />
+              {t("Enable extension-assisted publishing")}
+            </label>
+            <span className="field-hint">
+              {t(
+                "When enabled, scheduled group targets can be claimed by a paired extension in your browser."
+              )}
+            </span>
+          </div>
+
+          {cooldownUntil ? (
+            <div className="warning-box">
+              {t("The queue is paused until {datetime} after a checkpoint or rate limit.", {
+                datetime: formatDateTime(cooldownUntil, undefined, locale),
+              })}
+            </div>
+          ) : null}
+
+          <div className="form-grid-2">
+            <Field
+              label="Max posts per hour"
+              hint="Upper bound for automatic group posts in a rolling hour."
+            >
+              <Input
+                type="number"
+                min={1}
+                max={1000}
+                required
+                value={maxPerHour}
+                onChange={(event) => setMaxPerHour(Number(event.target.value))}
+              />
+            </Field>
+            <Field
+              label="Max posts per day"
+              hint="Upper bound for automatic group posts in a rolling day."
+            >
+              <Input
+                type="number"
+                min={1}
+                max={10000}
+                required
+                value={maxPerDay}
+                onChange={(event) => setMaxPerDay(Number(event.target.value))}
+              />
+            </Field>
+            <Field
+              label="Min delay (seconds)"
+              hint="Randomized pause between groups starts at this value."
+            >
+              <Input
+                type="number"
+                min={1}
+                max={3600}
+                required
+                value={minDelay}
+                onChange={(event) => setMinDelay(Number(event.target.value))}
+              />
+            </Field>
+            <Field
+              label="Max delay (seconds)"
+              hint="Randomized pause between groups is capped here."
+            >
+              <Input
+                type="number"
+                min={1}
+                max={3600}
+                required
+                value={maxDelay}
+                onChange={(event) => setMaxDelay(Number(event.target.value))}
+              />
+            </Field>
+          </div>
+
+          {saveError ? <ErrorBox message={saveError} /> : null}
+          {saved ? (
+            <Notice tone="success" onClose={() => setSaved(false)}>
+              {t("Extension settings saved.")}
+            </Notice>
+          ) : null}
+
+          <div>
+            <Button type="submit" loading={saving}>
+              {t("Save extension settings")}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+
+      <div className="stack" style={{ marginTop: 20 }}>
+        <h3>{t("Pair a browser")}</h3>
+        <p className="muted" style={{ fontSize: "0.86rem" }}>
+          {t(
+            "Generate a one-time code and paste it in the extension popup to link this browser."
+          )}
+        </p>
+        <div>
+          <Button variant="secondary" loading={pairingBusy} onClick={generatePairingCode}>
+            {t("Generate pairing code")}
+          </Button>
+        </div>
+        {pairingError ? <ErrorBox message={pairingError} /> : null}
+        {pairing ? (
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="row gap">
+              <code className="mono" style={{ fontSize: "1.25rem", letterSpacing: "0.12em" }}>
+                {pairing.code}
+              </code>
+              <Button variant="ghost" small onClick={copyPairingCode}>
+                {copied ? t("Copied ✓") : t("Copy code")}
+              </Button>
+            </div>
+            <span className="muted" style={{ fontSize: "0.86rem" }}>
+              {t("This code can be used once and expires {datetime}.", {
+                datetime: formatDateTime(pairing.expires_at, undefined, locale),
+              })}
+            </span>
+          </div>
+        ) : null}
+      </div>
+
+      <div className="stack" style={{ marginTop: 20 }}>
+        <h3>{t("Connected devices")}</h3>
+        <p className="muted" style={{ fontSize: "0.86rem" }}>
+          {t(
+            "Browsers paired with the extension. Revoking a device stops it from publishing immediately."
+          )}
+        </p>
+        {deviceNotice ? (
+          <Notice tone={deviceNotice.tone} onClose={() => setDeviceNotice(null)}>
+            {deviceNotice.message}
+          </Notice>
+        ) : null}
+        {devicesError ? <ErrorBox message={devicesError} /> : null}
+        {devicesLoading && !devices ? (
+          <Spinner label={t("Loading devices…")} />
+        ) : !devices || devices.length === 0 ? (
+          <EmptyState
+            title={t("No devices paired")}
+            hint={t(
+              "Generate a pairing code and paste it in the extension to pair your first browser."
+            )}
+          />
+        ) : (
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th>{t("Device")}</th>
+                  <th>{t("Last seen")}</th>
+                  <th>{t("Status")}</th>
+                  <th style={{ textAlign: "right" }}>{t("Actions")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {devices.map((device) => (
+                  <tr key={device.id}>
+                    <td>{device.name}</td>
+                    <td className="muted">
+                      {formatDateTime(device.last_seen_at, undefined, locale)}
+                    </td>
+                    <td>
+                      {device.revoked_at ? (
+                        <Badge tone="muted">{t("Revoked")}</Badge>
+                      ) : (
+                        <Badge tone="success">{t("Connected")}</Badge>
+                      )}
+                    </td>
+                    <td>
+                      <div className="row gap" style={{ justifyContent: "flex-end" }}>
+                        <Button
+                          variant="danger"
+                          small
+                          disabled={Boolean(device.revoked_at)}
+                          onClick={() => setRevokeTarget(device)}
+                        >
+                          {t("Revoke")}
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <ConfirmDialog
+        open={riskOpen}
+        title={t("Enable extension-assisted publishing?")}
+        message={t(
+          "Only enable this if you accept that Meta may restrict or suspend your Facebook account for automated behavior. The extension runs unattended with your logged-in session."
+        )}
+        confirmLabel={t("I understand, enable")}
+        destructive={false}
+        onCancel={() => setRiskOpen(false)}
+        onConfirm={() => {
+          setEnabled(true);
+          setRiskOpen(false);
+        }}
+      />
+
+      <ConfirmDialog
+        open={revokeTarget !== null}
+        title={t("Revoke device")}
+        message={
+          revokeTarget
+            ? t(
+                'Revoke "{name}"? The extension on that browser stops publishing until it is paired again.',
+                { name: revokeTarget.name }
+              )
+            : ""
+        }
+        confirmLabel={t("Revoke")}
+        busy={revoking}
+        onCancel={() => {
+          if (!revoking) setRevokeTarget(null);
+        }}
+        onConfirm={revokeDevice}
+      />
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   const { locale, setLocale, t } = useI18n();
   const { data, error, loading, reload } = useApi(() => api<Settings>("/settings"), []);
@@ -601,6 +991,7 @@ export default function SettingsPage() {
       </Card>
 
       <AccountsCard />
+      <BrowserExtensionCard />
     </div>
   );
 }
