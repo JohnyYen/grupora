@@ -184,13 +184,13 @@ class CrmService:
 
         if data.name is not None:
             contact.name = data.name.strip()
-        if data.phone is not None:
+        if "phone" in provided:
             contact.phone = data.phone
-        if data.email is not None:
+        if "email" in provided:
             contact.email = data.email
         if data.source is not None:
             contact.source = data.source
-        if data.notes is not None:
+        if "notes" in provided:
             contact.notes = data.notes
         if data.tags is not None:
             contact.tags = [tag.strip() for tag in data.tags if tag.strip()]
@@ -333,7 +333,7 @@ class CrmService:
             # Relabel the same instant for display without moving it.
             parse_timezone(data.timezone)
             appointment.timezone = data.timezone
-        if data.notes is not None:
+        if "notes" in data.model_fields_set:
             appointment.notes = data.notes
         record_activity(
             self.db,

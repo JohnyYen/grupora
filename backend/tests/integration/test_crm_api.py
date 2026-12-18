@@ -33,7 +33,9 @@ async def _contact(client: AsyncClient, auth: dict[str, str], **overrides) -> di
     return response.json()
 
 
-async def test_contact_crud_with_source_attribution(client: AsyncClient, auth: dict[str, str]) -> None:
+async def test_contact_crud_with_source_attribution(
+    client: AsyncClient, auth: dict[str, str]
+) -> None:
     group = await create_group(client, auth, name="Devs")
     post = await create_post(client, auth, title="Launch")
     campaign = await create_campaign(client, auth, post_id=post["id"], group_ids=[group["id"]])
@@ -51,6 +53,7 @@ async def test_contact_crud_with_source_attribution(client: AsyncClient, auth: d
         post_id=post["id"],
         target_id=target_id,
         source="MANUAL",
+        notes="first note",
         tags=["vip", "web"],
     )
     assert contact["status"] == "NEW"
@@ -72,6 +75,17 @@ async def test_contact_crud_with_source_attribution(client: AsyncClient, auth: d
     assert updated.json()["name"] == "Grace H."
     assert updated.json()["status"] == "CONVERTED"
 
+    # Explicit nulls clear nullable fields and attribution.
+    cleared = await client.patch(
+        f"/api/crm/contacts/{contact['id']}",
+        json={"notes": None, "campaign_id": None},
+        headers=auth,
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["notes"] is None
+    assert cleared.json()["campaign_id"] is None
+    assert "campaign_name" not in cleared.json()["source_snapshot"]
+
     activity = await client.get("/api/history/activity", headers=auth)
     actions = {entry["action"] for entry in activity.json()["items"]}
     assert "contact.created" in actions
@@ -82,7 +96,9 @@ async def test_contact_crud_with_source_attribution(client: AsyncClient, auth: d
     assert (await client.get(f"/api/crm/contacts/{contact['id']}", headers=auth)).status_code == 404
 
 
-async def test_contact_search_filter_and_pagination(client: AsyncClient, auth: dict[str, str]) -> None:
+async def test_contact_search_filter_and_pagination(
+    client: AsyncClient, auth: dict[str, str]
+) -> None:
     await _contact(client, auth, name="Python Argentina", status="NEW", source="FORM")
     await _contact(client, auth, name="Rust Users", status="CONVERTED", source="MANUAL")
     await _contact(client, auth, name="Python Brasil", status="QUALIFIED", source="FORM")
@@ -126,9 +142,7 @@ async def test_appointment_timezone_and_status_transitions(
     assert appointment["timezone"] == "America/Argentina/Buenos_Aires"
     assert appointment["status"] == "SCHEDULED"
 
-    listed = await client.get(
-        f"/api/crm/contacts/{contact['id']}/appointments", headers=auth
-    )
+    listed = await client.get(f"/api/crm/contacts/{contact['id']}/appointments", headers=auth)
     assert [item["id"] for item in listed.json()] == [appointment["id"]]
 
     completed = await client.post(
@@ -167,11 +181,15 @@ async def test_cross_tenant_isolation(client: AsyncClient, monkeypatch) -> None:
     tenant_a = await _setup(client, "a@example.com")
     tenant_b = await _register(client, "b@example.com")
 
-    group_a = await create_group(client, tenant_a, name="A group", url="https://facebook.com/groups/a1")
+    group_a = await create_group(
+        client, tenant_a, name="A group", url="https://facebook.com/groups/a1"
+    )
     contact_a = await _contact(client, tenant_a, name="Tenant A lead", group_id=group_a["id"])
 
     assert (await client.get("/api/crm/contacts", headers=tenant_b)).json()["total"] == 0
-    assert (await client.get(f"/api/crm/contacts/{contact_a['id']}", headers=tenant_b)).status_code == 404
+    assert (
+        await client.get(f"/api/crm/contacts/{contact_a['id']}", headers=tenant_b)
+    ).status_code == 404
     assert (
         await client.patch(
             f"/api/crm/contacts/{contact_a['id']}", json={"name": "x"}, headers=tenant_b
@@ -233,7 +251,9 @@ async def test_contacts_and_appointments_export(client: AsyncClient, auth: dict[
         headers=auth,
     )
 
-    contacts_csv = await client.get("/api/crm/contacts/export", params={"format": "csv"}, headers=auth)
+    contacts_csv = await client.get(
+        "/api/crm/contacts/export", params={"format": "csv"}, headers=auth
+    )
     assert contacts_csv.status_code == 200
     assert "Exportable Lead" in contacts_csv.text
     assert contacts_csv.headers["content-type"].startswith("text/csv")
