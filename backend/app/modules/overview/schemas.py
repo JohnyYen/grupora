@@ -34,6 +34,14 @@ class ActivityEntry(BaseModel):
     created_at: datetime
 
 
+class CrmStats(BaseModel):
+    contacts_total: int
+    contacts_new: int
+    contacts_converted: int
+    appointments_scheduled: int
+    conversion_rate: float
+
+
 class OverviewResponse(BaseModel):
     groups: GroupStats
     posts: PostStats
@@ -41,3 +49,4 @@ class OverviewResponse(BaseModel):
     targets: dict[str, int]
     upcoming: list[UpcomingCampaign]
     recent_activity: list[ActivityEntry]
+    crm: CrmStats

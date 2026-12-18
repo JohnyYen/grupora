@@ -10,11 +10,14 @@ from app.modules.campaigns.domain import CampaignStatus, TargetStatus, utcnow
 from app.modules.campaigns.models import Campaign
 from app.modules.campaigns.repository import CampaignRepository
 from app.modules.content.models import Post, PostStatus
+from app.modules.crm.domain import AppointmentStatus, ContactStatus
+from app.modules.crm.models import Appointment, Contact
 from app.modules.groups.domain import GroupStatus
 from app.modules.groups.models import FacebookGroup
 from app.modules.history.models import ActivityLog
 from app.modules.overview.schemas import (
     ActivityEntry,
+    CrmStats,
     GroupStats,
     OverviewResponse,
     PostStats,
@@ -102,6 +105,40 @@ async def build_overview(db: AsyncSession, tenant_id: uuid.UUID) -> OverviewResp
         for entry in activity_rows
     ]
 
+    contacts_total = (
+        await db.scalar(
+            select(func.count()).select_from(Contact).where(Contact.tenant_id == tenant_id)
+        )
+        or 0
+    )
+    contacts_new = (
+        await db.scalar(
+            select(func.count())
+            .select_from(Contact)
+            .where(Contact.tenant_id == tenant_id, Contact.status == ContactStatus.NEW)
+        )
+        or 0
+    )
+    contacts_converted = (
+        await db.scalar(
+            select(func.count())
+            .select_from(Contact)
+            .where(Contact.tenant_id == tenant_id, Contact.status == ContactStatus.CONVERTED)
+        )
+        or 0
+    )
+    appointments_scheduled = (
+        await db.scalar(
+            select(func.count())
+            .select_from(Appointment)
+            .where(
+                Appointment.tenant_id == tenant_id,
+                Appointment.status == AppointmentStatus.SCHEDULED,
+            )
+        )
+        or 0
+    )
+
     return OverviewResponse(
         groups=GroupStats(total=groups_total, active=groups_active),
         posts=PostStats(total=posts_total, drafts=posts_drafts),
@@ -109,4 +146,13 @@ async def build_overview(db: AsyncSession, tenant_id: uuid.UUID) -> OverviewResp
         targets=targets,
         upcoming=upcoming,
         recent_activity=recent_activity,
+        crm=CrmStats(
+            contacts_total=contacts_total,
+            contacts_new=contacts_new,
+            contacts_converted=contacts_converted,
+            appointments_scheduled=appointments_scheduled,
+            conversion_rate=round(contacts_converted / contacts_total, 4)
+            if contacts_total
+            else 0.0,
+        ),
     )
