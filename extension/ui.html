@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Grupora Publisher</title>
+    <link rel="stylesheet" href="ui.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Grupora Publisher</h1>
+        <span id="connection-badge" class="badge badge-unpaired">Unpaired</span>
+      </header>
+
+      <p class="risk" role="note">
+        Publishes through your own logged-in Facebook session. Meta does not authorize
+        this automation and may restrict your account. Use it only on your own account,
+        at your own risk.
+      </p>
+
+      <section aria-labelledby="pairing-title">
+        <h2 id="pairing-title">Pairing</h2>
+        <label for="api-url">API base URL</label>
+        <input
+          id="api-url"
+          type="url"
+          placeholder="http://localhost:8000/api"
+          autocomplete="off"
+          spellcheck="false"
+        />
+        <div class="row">
+          <button id="save-url" type="button" class="secondary">Save URL</button>
+        </div>
+
+        <label for="pairing-code">Pairing code</label>
+        <input
+          id="pairing-code"
+          type="text"
+          placeholder="One-time code from Grupora Settings"
+          autocomplete="off"
+          spellcheck="false"
+        />
+
+        <label for="device-name">Device name</label>
+        <input
+          id="device-name"
+          type="text"
+          placeholder="Chrome extension"
+          autocomplete="off"
+        />
+
+        <div class="row">
+          <button id="pair" type="button">Pair</button>
+          <button id="disconnect" type="button" class="secondary">Disconnect</button>
+        </div>
+        <p id="pairing-feedback" class="feedback" role="status"></p>
+      </section>
+
+      <section aria-labelledby="status-title">
+        <h2 id="status-title">Status</h2>
+        <dl>
+          <dt>Device</dt>
+          <dd id="device-name-value">-</dd>
+          <dt>Last heartbeat</dt>
+          <dd id="last-heartbeat">-</dd>
+          <dt>Cooldown until</dt>
+          <dd id="cooldown-until">-</dd>
+          <dt>Caps</dt>
+          <dd id="caps-usage">-</dd>
+          <dt>Next claim</dt>
+          <dd id="next-claim">-</dd>
+          <dt>Active job</dt>
+          <dd id="active-job">-</dd>
+          <dt>Last error</dt>
+          <dd id="last-error">-</dd>
+        </dl>
+        <div class="row">
+          <button id="check-now" type="button" class="secondary">Check now</button>
+        </div>
+      </section>
+    </main>
+    <script src="ui.js"></script>
+  </body>
+</html>
