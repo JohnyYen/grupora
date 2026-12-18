@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/status-badge";
 import {
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorBox,
   Field,
@@ -79,6 +80,7 @@ export default function GroupsPage() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<RowBusy | null>(null);
   const [notice, setNotice] = useState<PageNotice | null>(null);
+  const [confirmingDelete, setConfirmingDelete] = useState<Group | null>(null);
 
   const filtersActive = deferredSearch.length > 0 || statusFilter !== "";
 
@@ -157,12 +159,6 @@ export default function GroupsPage() {
   }
 
   async function remove(group: Group) {
-    if (
-      !window.confirm(
-        t('Delete group "{name}"? Groups with campaign history cannot be deleted.', { name: group.name })
-      )
-    )
-      return;
     setBusy({ id: group.id, action: "delete" });
     setNotice(null);
     try {
@@ -315,7 +311,7 @@ export default function GroupsPage() {
                               small
                               loading={rowBusy && busy?.action === "delete"}
                               disabled={rowBusy && busy?.action !== "delete"}
-                              onClick={() => remove(group)}
+                              onClick={() => setConfirmingDelete(group)}
                             >
                               Delete
                             </Button>
@@ -406,6 +402,27 @@ export default function GroupsPage() {
           {formError ? <ErrorBox message={formError} /> : null}
         </form>
       </Modal>
+
+      <ConfirmDialog
+        open={confirmingDelete !== null}
+        title={localizedSystemText(locale, "Delete group")}
+        message={
+          confirmingDelete
+            ? t('Delete group "{name}"? Groups with campaign history cannot be deleted.', {
+                name: confirmingDelete.name,
+              })
+            : ""
+        }
+        confirmLabel={t("Delete")}
+        busy={busy?.action === "delete" && busy?.id === confirmingDelete?.id}
+        onCancel={() => setConfirmingDelete(null)}
+        onConfirm={async () => {
+          const target = confirmingDelete;
+          if (!target) return;
+          await remove(target);
+          setConfirmingDelete(null);
+        }}
+      />
     </div>
   );
 }

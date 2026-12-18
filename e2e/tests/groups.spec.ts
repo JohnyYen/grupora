@@ -36,3 +36,34 @@ test("filters groups by status", async ({ page }) => {
   await page.locator("select").first().selectOption("INACTIVE");
   await expect(page.getByText("No groups match your filters")).toBeVisible();
 });
+
+test("deletes a group after an accessible confirmation", async ({ page }) => {
+  const name = unique("E2E Delete Group");
+  const url = uniqueGroupUrl();
+
+  await page.goto("/groups");
+  await page.getByRole("button", { name: "New group" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Register group" });
+  await dialog.getByLabel("Name").fill(name);
+  await dialog.getByLabel("Facebook URL").fill(url);
+  await dialog.getByRole("button", { name: "Register" }).click();
+  await expect(dialog).toBeHidden();
+
+  const row = page.locator("tbody tr").filter({ hasText: name });
+  await row.getByRole("button", { name: "Delete" }).click();
+
+  const confirmDialog = page.getByRole("dialog", { name: "Delete group" });
+  await expect(confirmDialog.getByText(new RegExp(name))).toBeVisible();
+
+  // Escape cancels and leaves the group intact.
+  await page.keyboard.press("Escape");
+  await expect(confirmDialog).toBeHidden();
+  await expect(row).toBeVisible();
+
+  await row.getByRole("button", { name: "Delete" }).click();
+  await page.getByRole("dialog", { name: "Delete group" })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  await expect(row).toBeHidden();
+});
