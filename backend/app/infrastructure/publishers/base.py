@@ -32,6 +32,7 @@ class PublishRequest:
     snapshot: dict[str, Any]
     attempt_number: int
     media_root: str = ""
+    extension_assist_enabled: bool = False
 
     def snapshot_text(self) -> str:
         return str(self.snapshot.get("text") or "")

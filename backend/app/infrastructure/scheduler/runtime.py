@@ -8,6 +8,7 @@ from apscheduler.triggers.interval import IntervalTrigger
 
 from app.core.config.settings import settings
 from app.core.database.session import SessionFactory
+from app.modules.extension.service import ExtensionService
 from app.modules.publishing.engine import PublishEngine
 
 logger = logging.getLogger("grupora.scheduler")
@@ -62,6 +63,9 @@ class SchedulerRuntime:
                         report.recovered,
                         len(report.processed),
                     )
+                expired = await ExtensionService(db).sweep_expired_all()
+                if expired:
+                    logger.info("Extension lease sweep: %s expired claim(s)", expired)
             except Exception:
                 logger.exception("Scheduler tick failed; the queue is untouched")
                 await db.rollback()

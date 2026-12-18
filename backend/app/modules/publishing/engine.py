@@ -29,6 +29,7 @@ from app.modules.campaigns.domain import (
 from app.modules.campaigns.models import Campaign, CampaignTarget
 from app.modules.campaigns.repository import CampaignRepository
 from app.modules.executions.models import ExecutionStatus, PublishingExecution
+from app.modules.extension.dispatch import extension_assist_enabled
 from app.modules.groups.domain import GroupStatus
 from app.modules.groups.models import FacebookGroup
 from app.modules.history.activity import record_activity
@@ -178,6 +179,9 @@ class PublishEngine:
             snapshot=campaign.content_snapshot or {},
             attempt_number=attempt_number,
             media_root=str(settings.media_root),
+            extension_assist_enabled=await extension_assist_enabled(
+                self.db, campaign.tenant_id
+            ),
         )
         adapter = self.registry.for_request(request)
 
