@@ -6,6 +6,7 @@ import { StatusBadge } from "@/components/status-badge";
 import {
   Button,
   Card,
+  ConfirmDialog,
   EmptyState,
   ErrorBox,
   Field,
@@ -66,6 +67,10 @@ function AccountsCard() {
   const [formError, setFormError] = useState<string | null>(null);
   const [busy, setBusy] = useState<AccountBusy | null>(null);
   const [notice, setNotice] = useState<AccountNotice | null>(null);
+  const [confirm, setConfirm] = useState<{
+    account: Account;
+    action: "disconnect" | "delete";
+  } | null>(null);
   const [oauthBusy, setOauthBusy] = useState(false);
   const [oauthLoading, setOauthLoading] = useState(false);
   const [pendingSessionId, setPendingSessionId] = useState<string | null>(null);
@@ -192,8 +197,6 @@ function AccountsCard() {
   }
 
   async function disconnect(account: Account) {
-    if (!window.confirm(t("Disconnect \"{name}\"? The stored token is removed.", { name: account.account_name })))
-      return;
     setBusy({ id: account.id, action: "disconnect" });
     setNotice(null);
     try {
@@ -208,7 +211,6 @@ function AccountsCard() {
   }
 
   async function remove(account: Account) {
-    if (!window.confirm(t("Delete \"{name}\"?", { name: account.account_name }))) return;
     setBusy({ id: account.id, action: "delete" });
     setNotice(null);
     try {
@@ -309,7 +311,7 @@ function AccountsCard() {
                           small
                           loading={rowBusy && busy?.action === "disconnect"}
                           disabled={rowBusy && busy?.action !== "disconnect"}
-                          onClick={() => disconnect(account)}
+                          onClick={() => setConfirm({ account, action: "disconnect" })}
                         >
                           Disconnect
                         </Button>
@@ -318,7 +320,7 @@ function AccountsCard() {
                           small
                           loading={rowBusy && busy?.action === "delete"}
                           disabled={rowBusy && busy?.action !== "delete"}
-                          onClick={() => remove(account)}
+                          onClick={() => setConfirm({ account, action: "delete" })}
                         >
                           Delete
                         </Button>
@@ -367,6 +369,34 @@ function AccountsCard() {
           </div>
         </form>
       </details>
+
+      <ConfirmDialog
+        open={confirm !== null}
+        title={localizedSystemText(
+          locale,
+          confirm?.action === "disconnect" ? "Disconnect account" : "Delete account"
+        )}
+        message={
+          confirm
+            ? confirm.action === "disconnect"
+              ? t('Disconnect "{name}"? The stored token is removed.', {
+                  name: confirm.account.account_name,
+                })
+              : t('Delete "{name}"?', { name: confirm.account.account_name })
+            : ""
+        }
+        confirmLabel={confirm?.action === "disconnect" ? t("Disconnect") : t("Delete")}
+        destructive={confirm?.action === "delete"}
+        busy={busy?.id === confirm?.account.id}
+        onCancel={() => setConfirm(null)}
+        onConfirm={async () => {
+          if (!confirm) return;
+          const { account, action } = confirm;
+          if (action === "disconnect") await disconnect(account);
+          else await remove(account);
+          setConfirm(null);
+        }}
+      />
     </Card>
   );
 }

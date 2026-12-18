@@ -72,8 +72,10 @@ test("adds a session account, checks it and deletes it", async ({ page }) => {
   await expect(page.getByText(/Session-based connections are validated/)).toBeVisible();
   await expect(row.getByText("Unavailable", { exact: true })).toBeVisible();
 
-  page.once("dialog", (dialog) => dialog.accept());
   await row.getByRole("button", { name: "Delete" }).click();
+  const confirmDialog = page.getByRole("dialog", { name: "Delete account" });
+  await expect(confirmDialog.getByText(new RegExp(accountName))).toBeVisible();
+  await confirmDialog.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(row).toBeHidden();
 });
 
