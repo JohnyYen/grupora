@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from app.infrastructure.publishers.base import PublisherAdapter, PublishRequest
+from app.infrastructure.publishers.extension_assist import ExtensionAssistAdapter
 from app.infrastructure.publishers.manual_assist import ManualAssistAdapter
 from app.infrastructure.publishers.official_graph import OfficialGraphAdapter
 
@@ -16,6 +17,7 @@ class PublisherRegistry:
     def __init__(self, adapters: list[PublisherAdapter] | None = None):
         self._adapters: list[PublisherAdapter] = adapters or [
             OfficialGraphAdapter(),
+            ExtensionAssistAdapter(),
             ManualAssistAdapter(),
         ]
 
