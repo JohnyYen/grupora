@@ -37,6 +37,8 @@ export interface FlowDeps {
 }
 
 const POLL_MS = 500;
+/** Facebook needs a moment to register attached files before submit is reliable. */
+const MEDIA_SETTLE_MS = 1_000;
 
 function groupKeyFromUrl(rawUrl: string): string | null {
   try {
@@ -127,7 +129,7 @@ export async function executeJob(deps: FlowDeps, payload: FlowPayload): Promise<
     if (!attachFiles(input, files, deps.createDataTransfer)) {
       return { outcome: "failed", reason: "media_attach_failed" };
     }
-    await deps.sleep(1_000);
+    await deps.sleep(MEDIA_SETTLE_MS);
     const afterMedia = interstitial();
     if (afterMedia) return afterMedia;
   }

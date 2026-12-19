@@ -3,7 +3,7 @@
 export type ReportOutcome = "published" | "failed" | "requires_action";
 
 export interface MediaRef {
-  /** Backend media asset id (UUID). */
+  /** Positional index of the media item in the approved snapshot. */
   id: string;
   fileName: string | null;
   mimeType: string | null;

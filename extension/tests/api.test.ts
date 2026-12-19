@@ -217,3 +217,12 @@ test("calls without a token fail fast instead of hitting the network", async () 
   await assert.rejects(api.claimJob(), (error: unknown) => error instanceof AuthError);
   assert.equal(calls.length, 0);
 });
+
+test("403 is a policy answer, not a revoked device", async () => {
+  const { api } = makeApi([new Response("disabled", { status: 403 })]);
+  await assert.rejects(
+    api.heartbeat(),
+    (error: unknown) =>
+      error instanceof ApiError && !(error instanceof AuthError) && error.status === 403,
+  );
+});

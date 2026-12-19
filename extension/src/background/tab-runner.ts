@@ -107,7 +107,7 @@ export async function runJobInTab(
         return { outcome: "requires_action", reason: "facebook_login_required" };
       }
       if (url.includes("/checkpoint") || url.includes("/suspended")) {
-        return { outcome: "requires_action", reason: "Facebook checkpoint page" };
+        return { outcome: "requires_action", reason: "facebook_checkpoint" };
       }
       if (current.status === "complete" && url.includes("facebook.com")) {
         try {

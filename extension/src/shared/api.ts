@@ -11,7 +11,7 @@ export class ApiError extends Error {
   }
 }
 
-/** 401/403: the device token was revoked or never valid. The loop must stop. */
+/** 401: the device token was invalid or revoked. The loop must stop. */
 export class AuthError extends ApiError {
   constructor(message: string, status: number) {
     super(message, status);

@@ -356,3 +356,18 @@ test("a failed report is retried before any new claim (no duplicate execution)",
   assert.equal(runtime.activeJob, null);
   assert.deepEqual(executed, ["t1"]);
 });
+
+test("changing the API origin clears the device token", async () => {
+  const { controller, store } = await createHarness();
+  await controller.setApiBaseUrl("http://other.test/api");
+  const config = await loadConfig(store);
+  assert.equal(config.deviceToken, null);
+  assert.equal(config.apiBaseUrl, "http://other.test/api");
+});
+
+test("a same-origin URL change keeps the device token", async () => {
+  const { controller, store } = await createHarness();
+  await controller.setApiBaseUrl("http://api.test/other-path");
+  const config = await loadConfig(store);
+  assert.equal(config.deviceToken, "token-1");
+});

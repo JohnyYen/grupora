@@ -39,9 +39,12 @@ const CONTAINER_SELECTORS = [
 ];
 
 function containerText(doc: Document): string {
+  const editor = findEditor(doc);
   const chunks: string[] = [];
   for (const selector of CONTAINER_SELECTORS) {
     for (const node of Array.from(doc.querySelectorAll(selector))) {
+      // Never scan the composer itself: the post text we just typed is not a signal.
+      if (editor && (node === editor || node.contains(editor))) continue;
       chunks.push(node.textContent ?? "");
     }
   }

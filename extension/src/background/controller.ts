@@ -1,4 +1,5 @@
 import {
+  ApiError,
   AuthError,
   normalizeBaseUrl,
   type HeartbeatResult,
@@ -81,6 +82,14 @@ function originOf(rawUrl: string): string | null {
   }
 }
 
+/** Errors that retrying can never fix: the pending report must be dropped. */
+function isPermanentReportError(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  const status = error.status;
+  if (status === null) return false;
+  return status >= 400 && status < 500 && status !== 409 && status !== 429;
+}
+
 export class BackgroundController {
   private readonly deps: ControllerDeps;
   private queue: Promise<unknown> = Promise.resolve();
@@ -142,6 +151,8 @@ export class BackgroundController {
       const runtime = await this.deps.loadRuntime();
       await this.deps.saveRuntime({
         ...runtime,
+        activeJob: null,
+        pendingReport: null,
         connection: "unpaired",
         lastError: null,
         nextClaimAt: null,
@@ -166,8 +177,11 @@ export class BackgroundController {
       });
       if (!sameOrigin) {
         const runtime = await this.deps.loadRuntime();
+        // The active claim and its pending report belong to the old origin.
         await this.deps.saveRuntime({
           ...runtime,
+          activeJob: null,
+          pendingReport: null,
           connection: "unpaired",
           lastError: null,
           nextClaimAt: null,
@@ -295,13 +309,18 @@ export class BackgroundController {
         runtime = await this.deps.loadRuntime();
       } catch (error) {
         const unauthorized = error instanceof AuthError;
+        const permanent = !unauthorized && isPermanentReportError(error);
         await this.deps.saveRuntime({
           ...runtime,
-          pendingReport: unauthorized ? null : pending,
+          pendingReport: unauthorized || permanent ? null : pending,
+          activeJob: permanent ? null : runtime.activeJob,
           connection: unauthorized ? "revoked" : runtime.connection,
           lastError: errorMessage(error),
         });
-        this.deps.log("pending report retry failed", { error: errorMessage(error) });
+        this.deps.log("pending report retry failed", {
+          error: errorMessage(error),
+          permanent,
+        });
         return null;
       }
     }
@@ -391,13 +410,17 @@ export class BackgroundController {
     const config = await this.deps.loadConfig();
     const runtime = await this.deps.loadRuntime();
     const now = this.deps.now();
-    const token = config.deviceToken ?? claimedConfig.deviceToken;
+    // Report to the origin that issued the claim: a URL change mid-job must
+    // never send this token to a different server.
+    const token = claimedConfig.deviceToken;
 
     let reportError: string | null = null;
     let reportUnauthorized = false;
     if (token) {
       try {
-        await this.deps.createApi(config.apiBaseUrl, token).report(job.targetId, result);
+        await this.deps
+          .createApi(claimedConfig.apiBaseUrl, token)
+          .report(job.targetId, result);
       } catch (error) {
         reportError = errorMessage(error);
         reportUnauthorized = error instanceof AuthError;
