@@ -132,6 +132,7 @@ interface RequestOptions {
 }
 
 const RETRYABLE_STATUS = new Set([408, 425, 429, 500, 502, 503, 504]);
+const REQUEST_TIMEOUT_MS = 30_000;
 
 export class ExtensionApi {
   private readonly options: ApiClientOptions;
@@ -176,6 +177,8 @@ export class ExtensionApi {
           method: options.method ?? "GET",
           headers,
           body: options.body === undefined ? undefined : JSON.stringify(options.body),
+          // A hung request must never outlive the claim lease.
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
         });
       } catch (error) {
         if (attempt + 1 >= maxAttempts) {

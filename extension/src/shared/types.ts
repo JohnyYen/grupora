@@ -1,6 +1,10 @@
 /** Domain types shared by the service worker, content script and popup. */
 
-export type ReportOutcome = "published" | "failed" | "requires_action";
+/**
+ * What the content flow observed. `timeout` means submit may already have
+ * happened: the backend maps it to UNKNOWN and never retries it automatically.
+ */
+export type ReportOutcome = "published" | "failed" | "requires_action" | "timeout";
 
 export interface MediaRef {
   /** Positional index of the media item in the approved snapshot. */

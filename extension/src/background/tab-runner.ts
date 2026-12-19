@@ -30,7 +30,12 @@ export interface TabRunnerDeps {
 }
 
 const TIMEOUT = Symbol("timeout");
-const VALID_OUTCOMES: readonly ReportOutcome[] = ["published", "failed", "requires_action"];
+const VALID_OUTCOMES: readonly ReportOutcome[] = [
+  "published",
+  "failed",
+  "requires_action",
+  "timeout",
+];
 
 export function isLoginUrl(url: string): boolean {
   try {
@@ -140,7 +145,7 @@ export async function runJobInTab(
       deps.setTimer,
     );
     if (raw === TIMEOUT) {
-      return { outcome: "requires_action", reason: "job_timeout" };
+      return { outcome: "timeout", reason: "job_timeout" };
     }
     return normalizeResult(raw);
   } finally {

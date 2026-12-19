@@ -155,13 +155,15 @@ export async function executeJob(deps: FlowDeps, payload: FlowPayload): Promise<
     if (mid) return mid;
     if (page.kind === "failure") return { outcome: "failed", reason: page.reason };
     if (page.kind === "uncertain") {
-      return { outcome: "requires_action", reason: page.reason };
+      // Submit was already clicked: the outcome is unverifiable, not a request
+      // for a retry. The backend maps timeout to UNKNOWN for a human to resolve.
+      return { outcome: "timeout", reason: page.reason };
     }
     if (page.kind === "success") {
       return { outcome: "published", reason: page.note };
     }
     if (deps.now() >= deadline) {
-      return { outcome: "requires_action", reason: "publish_timeout" };
+      return { outcome: "timeout", reason: "publish_timeout" };
     }
     await deps.sleep(POLL_MS);
   }

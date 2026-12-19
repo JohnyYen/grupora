@@ -92,6 +92,7 @@ const REPORT_OUTCOMES: readonly JobResult["outcome"][] = [
   "published",
   "failed",
   "requires_action",
+  "timeout",
 ];
 
 function normalizePendingReport(raw: unknown): RuntimeState["pendingReport"] {

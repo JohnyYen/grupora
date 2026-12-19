@@ -127,6 +127,8 @@ export class BackgroundController {
         const runtime = await this.deps.loadRuntime();
         await this.deps.saveRuntime({
           ...runtime,
+          activeJob: null,
+          pendingReport: null,
           connection: "connected",
           lastError: null,
           nextClaimAt: null,
@@ -313,7 +315,7 @@ export class BackgroundController {
         await this.deps.saveRuntime({
           ...runtime,
           pendingReport: unauthorized || permanent ? null : pending,
-          activeJob: permanent ? null : runtime.activeJob,
+          activeJob: unauthorized || permanent ? null : runtime.activeJob,
           connection: unauthorized ? "revoked" : runtime.connection,
           lastError: errorMessage(error),
         });
@@ -410,6 +412,12 @@ export class BackgroundController {
     const config = await this.deps.loadConfig();
     const runtime = await this.deps.loadRuntime();
     const now = this.deps.now();
+    // A superseded job (interrupted, re-paired, lost) must never report: its
+    // outcome could be applied to a different attempt of the same target.
+    if (runtime.activeJob?.targetId !== job.targetId) {
+      this.deps.log("job report skipped: superseded", { targetId: job.targetId });
+      return;
+    }
     // Report to the origin that issued the claim: a URL change mid-job must
     // never send this token to a different server.
     const token = claimedConfig.deviceToken;

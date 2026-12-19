@@ -77,7 +77,7 @@ test("a checkpoint already on the page is detected before doing anything", async
   assert.equal(result.outcome, "requires_action");
 });
 
-test("times out into requires_action when the composer never closes", async () => {
+test("times out into timeout when the composer never closes", async () => {
   const { document, window } = loadFixture("fake-group-page.html");
   fixtureWindow(window).__keepComposerOpen = true;
 
@@ -88,7 +88,7 @@ test("times out into requires_action when the composer never closes", async () =
     timeoutMs: 20_000,
   });
 
-  assert.deepEqual(result, { outcome: "requires_action", reason: "publish_timeout" });
+  assert.deepEqual(result, { outcome: "timeout", reason: "publish_timeout" });
   assert.ok(clock.now() >= Date.parse("2026-12-18T12:00:00Z") + 20_000);
 });
 

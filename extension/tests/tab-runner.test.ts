@@ -131,14 +131,14 @@ test("reports tab_closed when the tab disappears during readiness", async () => 
   assert.deepEqual(result, { outcome: "requires_action", reason: "tab_closed" });
 });
 
-test("times out into requires_action when the content script never answers", async () => {
+test("times out into timeout when the content script never answers", async () => {
   const { deps, tabs, timers } = makeDeps();
   tabs.jobPromise = new Promise(() => {});
   const run = runJobInTab(deps, makeJob(), []);
   await new Promise((resolve) => setImmediate(resolve));
   timers.fireAll();
   const result = await run;
-  assert.deepEqual(result, { outcome: "requires_action", reason: "job_timeout" });
+  assert.deepEqual(result, { outcome: "timeout", reason: "job_timeout" });
   assert.deepEqual(tabs.removed, [7]);
 });
 
