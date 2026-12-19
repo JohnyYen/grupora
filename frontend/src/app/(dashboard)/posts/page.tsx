@@ -29,6 +29,7 @@ import type { Post, PostPage, PostStatus } from "@/lib/types";
 
 const MAX_CONTENT = 63206;
 const MAX_IMAGES = 10;
+const AUTOSAVE_DELAY_MS = 1000;
 
 const STATUS_DESCRIPTIONS: Record<PostStatus, string> = {
   DRAFT: "Draft — work in progress, not published.",
@@ -39,7 +40,9 @@ const STATUS_DESCRIPTIONS: Record<PostStatus, string> = {
 const STATUS_LEGEND =
   "Draft = work in progress · Ready = approved for scheduling · Archived = inactive";
 
-type RowAction = "duplicate" | "delete" | "status";
+type RowAction = "duplicate" | "duplicate_schedule" | "delete" | "status";
+
+type AutosaveState = "idle" | "pending" | "saving" | "saved";
 
 interface RowBusy {
   id: string;
@@ -59,7 +62,7 @@ export default function PostsPage() {
   const [statusFilter, setStatusFilter] = useState<"" | PostStatus>("");
   const [page, setPage] = useState(1);
 
-  const { data, error, loading, reload } = useApi(
+  const { data, error, loading, reload, setData } = useApi(
     () =>
       api<PostPage>(
         `/posts?page=${page}&page_size=20&q=${encodeURIComponent(deferredSearch)}${
@@ -78,9 +81,12 @@ export default function PostsPage() {
   const [uploading, setUploading] = useState(false);
   const [editorError, setEditorError] = useState<string | null>(null);
   const [editorStatus, setEditorStatus] = useState<string | null>(null);
+  const [autosave, setAutosave] = useState<AutosaveState>("idle");
   const [busy, setBusy] = useState<RowBusy | null>(null);
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSaved = useRef<{ title: string; content: string } | null>(null);
 
   const filtersActive = deferredSearch.length > 0 || statusFilter !== "";
 
@@ -88,7 +94,17 @@ export default function PostsPage() {
     if (data && data.items.length === 0 && page > 1) setPage((value) => value - 1);
   }, [data, page]);
 
+  function cancelAutosave() {
+    if (autosaveTimer.current) {
+      clearTimeout(autosaveTimer.current);
+      autosaveTimer.current = null;
+    }
+    setAutosave("idle");
+  }
+
   function openCreate() {
+    cancelAutosave();
+    lastSaved.current = null;
     setEditing(null);
     setTitle("");
     setContent("");
@@ -99,6 +115,8 @@ export default function PostsPage() {
   }
 
   function openEdit(post: Post) {
+    cancelAutosave();
+    lastSaved.current = { title: post.title, content: post.content };
     setEditing(post);
     setTitle(post.title);
     setContent(post.content);
@@ -111,7 +129,9 @@ export default function PostsPage() {
   function closeEditor() {
     if (saving || uploading) return;
     const hasUnsavedChanges = editing
-      ? title !== editing.title || content !== editing.content || postStatus !== editing.status
+      ? title !== (lastSaved.current?.title ?? editing.title) ||
+        content !== (lastSaved.current?.content ?? editing.content) ||
+        postStatus !== editing.status
       : title.trim().length > 0 || content.trim().length > 0;
     if (
       hasUnsavedChanges &&
@@ -119,8 +139,57 @@ export default function PostsPage() {
     ) {
       return;
     }
+    cancelAutosave();
     setEditorOpen(false);
   }
+
+  async function autosavePost(postId: string, values: { title: string; content: string }) {
+    setAutosave("saving");
+    try {
+      const updated = await api<Post>(`/posts/${postId}`, {
+        method: "PATCH",
+        json: values,
+      });
+      lastSaved.current = values;
+      if (data) {
+        setData({
+          ...data,
+          items: data.items.map((item) =>
+            item.id === updated.id
+              ? {
+                  ...item,
+                  title: updated.title,
+                  content: updated.content,
+                  updated_at: updated.updated_at,
+                }
+              : item
+          ),
+        });
+      }
+      setAutosave("saved");
+    } catch (err) {
+      setAutosave("idle");
+      setEditorError(errorMessage(err));
+    }
+  }
+
+  useEffect(() => {
+    if (!editorOpen || !editing || saving || uploading || autosave === "saving") return;
+    const snapshot = lastSaved.current;
+    if (!snapshot || !title.trim()) return;
+    if (title === snapshot.title && content === snapshot.content) return;
+    setAutosave("pending");
+    const timer = setTimeout(() => {
+      autosaveTimer.current = null;
+      void autosavePost(editing.id, { title, content });
+    }, AUTOSAVE_DELAY_MS);
+    autosaveTimer.current = timer;
+    return () => {
+      clearTimeout(timer);
+      if (autosaveTimer.current === timer) autosaveTimer.current = null;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorOpen, editing, title, content, saving, uploading, autosave]);
 
   async function refreshEditing(postId: string) {
     const fresh = await api<Post>(`/posts/${postId}`);
@@ -132,12 +201,14 @@ export default function PostsPage() {
     setSaving(true);
     setEditorError(null);
     setEditorStatus(null);
+    cancelAutosave();
     try {
       if (editing) {
         const updated = await api<Post>(`/posts/${editing.id}`, {
           method: "PATCH",
           json: { title, content, status: postStatus },
         });
+        lastSaved.current = { title, content };
         setEditing(updated);
         setEditorStatus(t("Post saved."));
       } else {
@@ -145,6 +216,7 @@ export default function PostsPage() {
           method: "POST",
           json: { title, content },
         });
+        lastSaved.current = { title, content };
         setEditing(created);
         setPostStatus(created.status);
         setEditorStatus(t("Draft created. You can attach images now."));
@@ -174,6 +246,7 @@ export default function PostsPage() {
           return;
         }
         post = await api<Post>("/posts", { method: "POST", json: { title, content } });
+        lastSaved.current = { title, content };
         setEditing(post);
         setPostStatus(post.status);
       } else if (post.media.length + files.length > MAX_IMAGES) {
@@ -221,6 +294,35 @@ export default function PostsPage() {
       await api(`/posts/${post.id}/duplicate`, { method: "POST" });
       setNotice({ tone: "success", message: t("Post duplicated.") });
       await reload();
+    } catch (err) {
+      setNotice({ tone: "error", message: errorMessage(err) });
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function duplicateAndSchedule(post: Post) {
+    setBusy({ id: post.id, action: "duplicate_schedule" });
+    setNotice(null);
+    try {
+      const copy = await api<Post | undefined>(`/posts/${post.id}/duplicate`, {
+        method: "POST",
+      });
+      await reload();
+      if (copy?.id) {
+        router.push(`/campaigns?post=${copy.id}`);
+        return;
+      }
+      const copyTitle = `${post.title} (copy)`.slice(0, 255);
+      const latest = await api<PostPage>("/posts?page=1&page_size=100");
+      const matches = latest.items.filter(
+        (item) => item.title === copyTitle && item.status === "DRAFT"
+      );
+      if (matches.length === 1) {
+        router.push(`/campaigns?post=${matches[0].id}`);
+        return;
+      }
+      setNotice({ tone: "success", message: t("Post duplicated.") });
     } catch (err) {
       setNotice({ tone: "error", message: errorMessage(err) });
     } finally {
@@ -407,6 +509,15 @@ export default function PostsPage() {
                               Duplicate
                             </Button>
                             <Button
+                              variant="secondary"
+                              small
+                              loading={rowBusy && busy?.action === "duplicate_schedule"}
+                              disabled={rowBusy && busy?.action !== "duplicate_schedule"}
+                              onClick={() => duplicateAndSchedule(post)}
+                            >
+                              Duplicate &amp; schedule
+                            </Button>
+                            <Button
                               variant="danger"
                               small
                               loading={rowBusy && busy?.action === "delete"}
@@ -557,9 +668,27 @@ export default function PostsPage() {
             <div className="field-label" style={{ marginBottom: 6 }}>
               Preview
             </div>
-            <div className="pre-block">{content || t("Nothing to preview yet.")}</div>
+            <div className="pre-block">
+              {content || t("Nothing to preview yet.")}
+              {editing && editing.media.length > 0 ? (
+                <div className="media-grid" style={{ marginTop: content ? 10 : 0 }}>
+                  {editing.media.map((asset) => (
+                    <AuthedImage
+                      key={asset.id}
+                      path={`/posts/${editing.id}/media/${asset.id}/file`}
+                      alt={asset.file_name}
+                    />
+                  ))}
+                </div>
+              ) : null}
+            </div>
           </div>
 
+          {autosave !== "idle" ? (
+            <p className="muted" role="status" style={{ fontSize: "0.78rem", margin: 0 }}>
+              {autosave === "saved" ? "Saved" : "Saving…"}
+            </p>
+          ) : null}
           {editorStatus ? (
             <Notice tone="success" onClose={() => setEditorStatus(null)}>
               {editorStatus}
