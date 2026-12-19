@@ -270,7 +270,7 @@ export class ExtensionApi {
     };
   }
 
-  /** POST /extension/jobs/{target_id}/report - published / failed / requires_action. */
+  /** POST /extension/jobs/{target_id}/report - published / failed / requires_action / timeout. */
   async report(targetId: string, result: JobResult): Promise<void> {
     const body: Record<string, unknown> = { outcome: result.outcome };
     if (result.reason) body.reason = result.reason;

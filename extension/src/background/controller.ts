@@ -87,7 +87,7 @@ function isPermanentReportError(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
   const status = error.status;
   if (status === null) return false;
-  return status >= 400 && status < 500 && status !== 409 && status !== 429;
+  return status >= 400 && status < 500 && status !== 429;
 }
 
 export class BackgroundController {
@@ -265,7 +265,7 @@ export class BackgroundController {
   async tick(): Promise<void> {
     const claimed = await this.serialize(() => this.claimNext());
     if (!claimed) return;
-    const { job, config } = claimed;
+    const { job, config, startedAt } = claimed;
 
     let result: JobResult;
     try {
@@ -278,10 +278,14 @@ export class BackgroundController {
           : { outcome: "requires_action", reason: `execution_error: ${errorMessage(error)}` };
     }
 
-    await this.serialize(() => this.completeJob(job, config, result));
+    await this.serialize(() => this.completeJob(job, config, result, startedAt));
   }
 
-  private async claimNext(): Promise<{ job: Job; config: ExtensionConfig } | null> {
+  private async claimNext(): Promise<{
+    job: Job;
+    config: ExtensionConfig;
+    startedAt: number;
+  } | null> {
     const config = await this.deps.loadConfig();
     let runtime = await this.deps.loadRuntime();
     const now = this.deps.now();
@@ -401,20 +405,25 @@ export class BackgroundController {
       lastError: null,
     });
     this.deps.log("claimed job", { targetId: job.targetId, group: job.group.name });
-    return { job, config };
+    return { job, config, startedAt: now };
   }
 
   private async completeJob(
     job: Job,
     claimedConfig: ExtensionConfig,
     result: JobResult,
+    startedAt: number,
   ): Promise<void> {
     const config = await this.deps.loadConfig();
     const runtime = await this.deps.loadRuntime();
     const now = this.deps.now();
-    // A superseded job (interrupted, re-paired, lost) must never report: its
-    // outcome could be applied to a different attempt of the same target.
-    if (runtime.activeJob?.targetId !== job.targetId) {
+    // A superseded job (interrupted, re-claimed, re-paired, lost) must never
+    // report: its outcome could be applied to a different attempt of the same
+    // target. The claim identity is target + claim time.
+    if (
+      runtime.activeJob?.targetId !== job.targetId ||
+      runtime.activeJob.startedAt !== startedAt
+    ) {
       this.deps.log("job report skipped: superseded", { targetId: job.targetId });
       return;
     }
