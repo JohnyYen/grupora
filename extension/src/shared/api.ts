@@ -146,7 +146,9 @@ export class ExtensionApi {
   }
 
   private get fetchImpl(): typeof fetch {
-    return this.options.fetchImpl ?? fetch;
+    // fetch must run with the worker/page global as its receiver: calling it as
+    // a method of this instance throws "Illegal invocation" in a service worker.
+    return this.options.fetchImpl ?? globalThis.fetch.bind(globalThis);
   }
 
   private async sleep(ms: number): Promise<void> {

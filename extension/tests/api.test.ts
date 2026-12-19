@@ -226,3 +226,22 @@ test("403 is a policy answer, not a revoked device", async () => {
       error instanceof ApiError && !(error instanceof AuthError) && error.status === 403,
   );
 });
+
+test("the default fetch is invoked with the global receiver, not the API instance", async () => {
+  // Regression: `this.fetchImpl(...)` used to call fetch with the ExtensionApi
+  // instance as `this`, which Chrome rejects with "Illegal invocation" in a
+  // service worker and breaks pairing.
+  const original = globalThis.fetch;
+  let receiver: unknown = null;
+  globalThis.fetch = function (this: unknown) {
+    receiver = this;
+    return Promise.resolve(jsonResponse({ ok: true }));
+  } as typeof fetch;
+  try {
+    const api = new ExtensionApi({ baseUrl: BASE, token: "device-token", maxAttempts: 1 });
+    await api.heartbeat();
+  } finally {
+    globalThis.fetch = original;
+  }
+  assert.equal(receiver, globalThis);
+});
