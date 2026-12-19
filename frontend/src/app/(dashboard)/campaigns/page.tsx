@@ -221,7 +221,9 @@ export default function CampaignsPage() {
   const [groupSearch, setGroupSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
-  const [extensionOnline, setExtensionOnline] = useState<boolean | null>(null);
+  const [extensionState, setExtensionState] = useState<
+    "online" | "offline" | "disabled" | null
+  >(null);
   const [notice, setNotice] = useState<PageNotice | null>(null);
   const groupSelectionRestored = useRef(false);
 
@@ -293,7 +295,7 @@ export default function CampaignsPage() {
 
   useEffect(() => {
     if (!builderOpen) {
-      setExtensionOnline(null);
+      setExtensionState(null);
       return;
     }
     let cancelled = false;
@@ -303,13 +305,18 @@ export default function CampaignsPage() {
     ])
       .then(([extensionSettings, devices]) => {
         if (cancelled) return;
-        setExtensionOnline(
-          extensionSettings.enabled &&
-            devices.some((device) => device.online && device.revoked_at === null)
+        if (!extensionSettings.enabled) {
+          setExtensionState("disabled");
+          return;
+        }
+        setExtensionState(
+          devices.some((device) => device.online && device.revoked_at === null)
+            ? "online"
+            : "offline"
         );
       })
       .catch(() => {
-        if (!cancelled) setExtensionOnline(null);
+        if (!cancelled) setExtensionState(null);
       });
     return () => {
       cancelled = true;
@@ -782,11 +789,18 @@ export default function CampaignsPage() {
             </Field>
           </div>
 
-          {extensionOnline !== null ? (
-            <Notice tone={extensionOnline ? "success" : "info"}>
-              {extensionOnline
-                ? t("The extension is connected: group destinations will be published automatically.")
-                : t("The extension is offline: group destinations wait until Chrome is open.")}
+          {extensionState === "online" ? (
+            <Notice tone="success">
+              {t("The extension is connected: group destinations will be published automatically.")}
+            </Notice>
+          ) : extensionState === "offline" ? (
+            <Notice tone="info">
+              {t("The extension is offline: group destinations wait until Chrome is open.")}
+            </Notice>
+          ) : extensionState === "disabled" ? (
+            <Notice tone="info">
+              {t("Enable extension-assisted publishing")} ·{" "}
+              <Link href="/settings">{t("Settings")}</Link>
             </Notice>
           ) : null}
 
