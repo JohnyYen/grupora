@@ -57,9 +57,11 @@ The extension claims the job (15-minute lease, renewable) -> `PROCESSING`:
 
 - Report `published` -> `PUBLISHED`.
 - Report `failed(reason)` -> `FAILED` (manual retry per existing policy).
+- Report `timeout` -> `UNKNOWN`: the submit may already have happened, so the
+  outcome is unverifiable and needs a human; never auto-retried.
 - Lease expired with no report -> `UNKNOWN`; never auto-retried.
-- Checkpoint/warning/timeout -> `requires_action(reason)` plus queue cooldown; the
-  remaining targets wait.
+- Checkpoint/warning/requires_action -> `requires_action(reason)` plus queue
+  cooldown; the remaining targets wait.
 
 ## API contracts (`/api/extension`)
 
