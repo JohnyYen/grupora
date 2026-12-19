@@ -18,14 +18,35 @@ _bearer = HTTPBearer(auto_error=False)
 
 RATE_LIMIT_WINDOW_SECONDS = 60
 RATE_LIMIT_MAX_REQUESTS = 120
+PAIR_RATE_LIMIT_MAX_REQUESTS = 10
+_MAX_BUCKETS = 1024
 
-# Fixed-window counters keyed by device id. The app runs as one process; a
-# multi-process deployment would move this to a shared store.
+# Fixed-window counters. The app runs as one process; a multi-process
+# deployment would move this to a shared store.
 _buckets: dict[str, tuple[float, int]] = {}
 
 
 def reset_rate_limits() -> None:
     _buckets.clear()
+
+
+def enforce_fixed_window(
+    key: str,
+    *,
+    max_requests: int,
+    window_seconds: int = RATE_LIMIT_WINDOW_SECONDS,
+) -> None:
+    now = time.monotonic()
+    if len(_buckets) > _MAX_BUCKETS:
+        for stale in [k for k, (start, _) in _buckets.items() if now - start >= window_seconds]:
+            del _buckets[stale]
+    window_start, count = _buckets.get(key, (now, 0))
+    if now - window_start >= window_seconds:
+        window_start, count = now, 0
+    count += 1
+    _buckets[key] = (window_start, count)
+    if count > max_requests:
+        raise AppError("Too many requests", code="rate_limited", status_code=429)
 
 
 @dataclass(frozen=True)
@@ -58,15 +79,7 @@ async def get_current_device(
 async def enforce_device_rate_limit(
     device: Annotated[DeviceContext, Depends(get_current_device)],
 ) -> DeviceContext:
-    key = str(device.device.id)
-    now = time.monotonic()
-    window_start, count = _buckets.get(key, (now, 0))
-    if now - window_start >= RATE_LIMIT_WINDOW_SECONDS:
-        window_start, count = now, 0
-    count += 1
-    _buckets[key] = (window_start, count)
-    if count > RATE_LIMIT_MAX_REQUESTS:
-        raise AppError("Too many requests from this device", code="rate_limited", status_code=429)
+    enforce_fixed_window(f"device:{device.device.id}", max_requests=RATE_LIMIT_MAX_REQUESTS)
     return device
 
 

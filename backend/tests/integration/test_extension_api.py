@@ -5,10 +5,12 @@ from __future__ import annotations
 import hashlib
 from datetime import datetime, timedelta
 
+import pytest
 from httpx import AsyncClient
 from sqlalchemy import select, update
 
 from app.core.config.settings import settings
+from app.modules.extension.dependencies import reset_rate_limits
 from app.modules.extension.models import (
     ExtensionClaim,
     ExtensionDevice,
@@ -26,6 +28,12 @@ from tests.helpers import (
 )
 
 PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"extension-media" * 4
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    reset_rate_limits()
+    yield
 
 
 async def _enable(client: AsyncClient, auth: dict[str, str], **overrides) -> dict:
@@ -224,7 +232,9 @@ async def test_expired_lease_becomes_unknown_and_is_never_auto_retried(
         json={"outcome": "published"},
         headers=device,
     )
-    assert late.status_code == 409
+    # Idempotent: the stored outcome (UNKNOWN) is returned, never applied.
+    assert late.status_code == 200
+    assert late.json()["status"] == "UNKNOWN"
 
     retry = await client.post(f"/api/executions/targets/{target_id}/retry", headers=auth)
     assert retry.status_code == 409
@@ -260,7 +270,32 @@ async def test_checkpoint_requires_action_and_sets_queue_cooldown(
             update(ExtensionSettings).values(cooldown_until=utcnow() - timedelta(seconds=1))
         )
         await session.commit()
+    # A stopping outcome is never retried automatically: the target needs a human
+    # resolution even after the queue cooldown expires.
+    assert (await client.post("/api/extension/jobs/claim", headers=device)).status_code == 204
+
+
+async def test_requires_action_outcome_is_accepted_and_report_is_idempotent(
+    client: AsyncClient, auth: dict[str, str], session_factory
+) -> None:
+    target_id, device, _device_id, _campaign = await _queued_target(client, auth, session_factory)
     assert (await client.post("/api/extension/jobs/claim", headers=device)).status_code == 200
+
+    # The shipped extension sends "requires_action" for checkpoints, login walls
+    # and interrupted jobs: the backend contract must accept it.
+    payload = {"outcome": "requires_action", "reason": "extension_interrupted"}
+    first = await client.post(
+        f"/api/extension/jobs/{target_id}/report", json=payload, headers=device
+    )
+    assert first.status_code == 200, first.text
+    assert first.json()["status"] == "REQUIRES_ACTION"
+
+    # A retried report (lost response) returns the stored result instead of 409.
+    again = await client.post(
+        f"/api/extension/jobs/{target_id}/report", json=payload, headers=device
+    )
+    assert again.status_code == 200, again.text
+    assert again.json()["status"] == "REQUIRES_ACTION"
 
 
 async def test_hourly_cap_blocks_claims_until_raised(

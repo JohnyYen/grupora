@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.campaigns.domain import TargetStatus
@@ -16,6 +16,8 @@ from app.modules.extension.models import (
     ExtensionPairingCode,
     ExtensionSettings,
 )
+from app.modules.groups.domain import GroupStatus
+from app.modules.groups.models import FacebookGroup
 
 
 class ExtensionRepository:
@@ -93,7 +95,11 @@ class ExtensionRepository:
     async def claimable_target(self, tenant_id: uuid.UUID) -> CampaignTarget | None:
         """Oldest REQUIRES_ACTION target whose latest attempt was extension_assist.
 
-        Targets with an unreported claim are excluded: their lease is active.
+        Only targets that were never claimed are eligible. A reported claim -
+        published, failed, checkpoint, timeout, requires_action or expired -
+        is never handed out again: stopping outcomes must be resolved by a
+        human, never retried automatically. A new engine attempt re-runs the
+        adapter, which clears the old claim.
         """
         latest_attempt = (
             select(func.max(PublishingExecution.attempt_number))
@@ -107,16 +113,17 @@ class ExtensionRepository:
                 PublishingExecution,
                 PublishingExecution.campaign_target_id == CampaignTarget.id,
             )
+            .join(Campaign, Campaign.id == CampaignTarget.campaign_id)
+            .join(FacebookGroup, FacebookGroup.id == CampaignTarget.group_id)
             .outerjoin(ExtensionClaim, ExtensionClaim.target_id == CampaignTarget.id)
             .where(
                 CampaignTarget.tenant_id == tenant_id,
                 CampaignTarget.status == TargetStatus.REQUIRES_ACTION,
                 PublishingExecution.adapter == EXTENSION_ASSIST_ADAPTER,
                 PublishingExecution.attempt_number == latest_attempt,
-                or_(
-                    ExtensionClaim.id.is_(None),
-                    ExtensionClaim.reported_at.is_not(None),
-                ),
+                Campaign.cancelled_at.is_(None),
+                FacebookGroup.status == GroupStatus.ACTIVE,
+                ExtensionClaim.id.is_(None),
             )
             .order_by(CampaignTarget.scheduled_at.asc())
             .limit(1)

@@ -32,17 +32,22 @@ PAIRING_CODE_LENGTH = 8
 
 
 class ReportOutcome(StrEnum):
-    """What the extension observed for one claimed job."""
+    """What the extension observed for one claimed job.
+
+    ``REQUIRES_ACTION`` is the extension's generic stopping outcome (login wall,
+    composer failure, interrupted job); it shares the checkpoint semantics.
+    """
 
     PUBLISHED = "PUBLISHED"
     FAILED = "FAILED"
     CHECKPOINT = "CHECKPOINT"
     TIMEOUT = "TIMEOUT"
+    REQUIRES_ACTION = "REQUIRES_ACTION"
 
     @property
     def stops_queue(self) -> bool:
         """A checkpoint/warning/timeout must stop the queue, never continue through it."""
-        return self in (ReportOutcome.CHECKPOINT, ReportOutcome.TIMEOUT)
+        return self is not ReportOutcome.PUBLISHED and self is not ReportOutcome.FAILED
 
 
 CLAIM_EXPIRED_STATUS = "EXPIRED"

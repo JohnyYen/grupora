@@ -64,6 +64,8 @@ from app.modules.extension.schemas import (
     UsageRead,
 )
 from app.modules.history.activity import record_activity
+from app.modules.groups.domain import GroupStatus
+from app.modules.groups.models import FacebookGroup
 from app.modules.tenancy.context import TenantContext
 
 LEASE_EXPIRED_MESSAGE = (
@@ -81,7 +83,18 @@ class ExtensionService:
 
     async def create_pairing_code(self, ctx: TenantContext) -> PairingCodeRead:
         code = generate_pairing_code()
-        expires_at = utcnow() + timedelta(minutes=PAIRING_CODE_TTL_MINUTES)
+        now = utcnow()
+        expires_at = now + timedelta(minutes=PAIRING_CODE_TTL_MINUTES)
+        # One live code per user: generating a new one invalidates the previous
+        # unconsumed codes, keeping the brute-force surface minimal.
+        await self.db.execute(
+            update(ExtensionPairingCode)
+            .where(
+                ExtensionPairingCode.user_id == ctx.user_id,
+                ExtensionPairingCode.consumed_at.is_(None),
+            )
+            .values(consumed_at=now)
+        )
         self.db.add(
             ExtensionPairingCode(
                 tenant_id=ctx.tenant_id,
@@ -157,8 +170,10 @@ class ExtensionService:
         self, ctx: TenantContext, data: ExtensionSettingsUpdate
     ) -> ExtensionSettingsRead:
         row = await self._settings_row(ctx.tenant_id)
-        for field in data.model_fields_set:
-            setattr(row, field, getattr(data, field))
+        # Explicit nulls are rejected by the schema semantics: only provided,
+        # non-null values are applied, so a NOT NULL column can never be nulled.
+        for field, value in data.model_dump(exclude_unset=True, exclude_none=True).items():
+            setattr(row, field, value)
         if row.min_delay_s > row.max_delay_s:
             raise ValidationError("min_delay_s cannot be greater than max_delay_s")
         if row.max_per_hour > row.max_per_day:
@@ -202,7 +217,10 @@ class ExtensionService:
         if not heartbeat_is_fresh(device.last_seen_at, now):
             raise ConflictError("Send a heartbeat before claiming jobs")
 
+        # Commit the lease sweep before any claim attempt: a later rollback on a
+        # lost claim race must not discard the UNKNOWN transitions.
         await self.sweep_expired(device.tenant_id, now)
+        await self.db.commit()
 
         # Renewable lease: claiming again while a job is active extends it
         # instead of handing out a second job to the same device.
@@ -213,27 +231,34 @@ class ExtensionService:
             return await self._job_for(active)
 
         if limits.cooldown_until is not None and limits.cooldown_until > now:
-            await self.db.commit()
             return None
         hourly, daily = await self._usage(device.tenant_id, now)
         if caps_reached(limits, hourly=hourly, daily=daily):
-            await self.db.commit()
             return None
 
         target = await self.repo.claimable_target(device.tenant_id)
         if target is None:
-            await self.db.commit()
             return None
 
         # claimed_at stays NULL on purpose: the engine's stale-execution
         # recovery must not turn a valid 15-minute extension lease into
         # UNKNOWN after its shorter processing timeout. The claim lease is the
         # authority here and is swept by the extension module.
+        #
+        # Campaign cancellation and group deactivation are re-checked inside
+        # this atomic UPDATE, so a target cancelled after the select above is
+        # never handed out.
         claimed = await self.db.execute(
             update(CampaignTarget)
             .where(
                 CampaignTarget.id == target.id,
                 CampaignTarget.status == TargetStatus.REQUIRES_ACTION,
+                CampaignTarget.campaign_id.in_(
+                    select(Campaign.id).where(Campaign.cancelled_at.is_(None))
+                ),
+                CampaignTarget.group_id.in_(
+                    select(FacebookGroup.id).where(FacebookGroup.status == GroupStatus.ACTIVE)
+                ),
             )
             .values(
                 status=TargetStatus.PROCESSING,
@@ -246,21 +271,14 @@ class ExtensionService:
             await self.db.rollback()
             return None
 
-        claim = await self.repo.claim_for_target(target.id)
-        if claim is None:
-            claim = ExtensionClaim(
-                tenant_id=device.tenant_id,
-                target_id=target.id,
-                device_id=device.id,
-                lease_expires_at=claim_lease(now),
-            )
-            self.db.add(claim)
-        else:
-            claim.device_id = device.id
-            claim.lease_expires_at = claim_lease(now)
-            claim.report_status = None
-            claim.report_reason = None
-            claim.reported_at = None
+        # claimable_target only returns targets without a claim row.
+        claim = ExtensionClaim(
+            tenant_id=device.tenant_id,
+            target_id=target.id,
+            device_id=device.id,
+            lease_expires_at=claim_lease(now),
+        )
+        self.db.add(claim)
         try:
             await self.db.commit()
         except IntegrityError:
@@ -315,7 +333,8 @@ class ExtensionService:
         if claim is None or claim.device_id != device.id or claim.tenant_id != device.tenant_id:
             raise NotFoundError("Claim not found for this device")
         if claim.reported_at is not None:
-            raise ConflictError("This job was already reported")
+            # Idempotent: a retried report (lost response) returns the stored result.
+            return await self._stored_report(device.tenant_id, target_id)
         if claim.lease_expires_at < now:
             await self._expire_claim(claim, now)
             await self.db.commit()
@@ -325,6 +344,22 @@ class ExtensionService:
         target = await self.db.get(CampaignTarget, target_id)
         if target is None or target.status is not TargetStatus.PROCESSING:
             raise ConflictError("The target is not being processed by the extension")
+
+        # First report wins: the conditional update serializes concurrent
+        # duplicate reports, and a lost race returns the stored outcome.
+        won = await self.db.execute(
+            update(ExtensionClaim)
+            .where(ExtensionClaim.id == claim.id, ExtensionClaim.reported_at.is_(None))
+            .values(
+                report_status=data.outcome.value,
+                report_reason=data.reason,
+                reported_at=now,
+            )
+            .returning(ExtensionClaim.id)
+        )
+        if won.scalar_one_or_none() is None:
+            await self.db.rollback()
+            return await self._stored_report(device.tenant_id, target_id)
 
         limits = await self.limits(device.tenant_id)
         row = await self._settings_row(device.tenant_id)
@@ -341,19 +376,26 @@ class ExtensionService:
             target.last_error = data.reason or "The extension reported a failure"
             execution_status = ExecutionStatus.FAILED
             execution_message = target.last_error
+        elif data.outcome is ReportOutcome.TIMEOUT:
+            # The submit may already have happened: the outcome is unverifiable,
+            # so it becomes UNKNOWN and needs a human, never an automatic retry.
+            target.status = TargetStatus.UNKNOWN
+            target.completed_at = now
+            target.last_error = data.reason or (
+                "The extension timed out; the outcome could not be verified"
+            )
+            execution_status = ExecutionStatus.UNKNOWN
+            execution_message = target.last_error
         else:
             target.status = TargetStatus.REQUIRES_ACTION
             target.last_error = data.reason or (
-                "The extension stopped on a checkpoint or timeout; the queue is paused"
+                "The extension stopped on a checkpoint or warning; the queue is paused"
             )
             execution_status = ExecutionStatus.REQUIRES_ACTION
             execution_message = target.last_error
 
         target.claim_token = None
         target.claimed_at = None
-        claim.report_status = data.outcome.value
-        claim.report_reason = data.reason
-        claim.reported_at = now
 
         if data.outcome.stops_queue:
             row.cooldown_until = max(row.cooldown_until or now, checkpoint_cooldown(limits, now))
@@ -382,6 +424,15 @@ class ExtensionService:
             cooldown_until=row.cooldown_until,
         )
 
+    async def _stored_report(self, tenant_id: uuid.UUID, target_id: uuid.UUID) -> JobReportRead:
+        target = await self.db.get(CampaignTarget, target_id)
+        limits = await self.limits(tenant_id)
+        return JobReportRead(
+            target_id=target_id,
+            status=target.status if target is not None else TargetStatus.UNKNOWN,
+            cooldown_until=limits.cooldown_until,
+        )
+
     # ------------------------------------------------------------- lifecycle
 
     async def sweep_expired(self, tenant_id: uuid.UUID, now: datetime | None = None) -> int:
@@ -401,9 +452,20 @@ class ExtensionService:
         return len(claims)
 
     async def _expire_claim(self, claim: ExtensionClaim, now: datetime) -> None:
-        claim.report_status = CLAIM_EXPIRED_STATUS
-        claim.reported_at = now
-        claim.report_reason = claim.report_reason or "Lease expired without a report"
+        # Conditional update: a report committed concurrently must win and keep
+        # its audit row instead of being overwritten as EXPIRED.
+        expired = await self.db.execute(
+            update(ExtensionClaim)
+            .where(ExtensionClaim.id == claim.id, ExtensionClaim.reported_at.is_(None))
+            .values(
+                report_status=CLAIM_EXPIRED_STATUS,
+                reported_at=now,
+                report_reason=claim.report_reason or "Lease expired without a report",
+            )
+            .returning(ExtensionClaim.id)
+        )
+        if expired.scalar_one_or_none() is None:
+            return
         target = await self.db.get(CampaignTarget, claim.target_id)
         if target is None or target.status is not TargetStatus.PROCESSING:
             return
