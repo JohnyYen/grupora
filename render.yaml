@@ -1,0 +1,55 @@
+# Render Blueprint for Grupora.
+#
+# Render does not support docker-compose (only local Docker does): this file is
+# the equivalent deployment for Render. It defines two Docker web services and
+# leaves PostgreSQL on Supabase (external).
+#
+# Apply it from the Render Dashboard: New > Blueprint, then pick this repo.
+# The first sync prompts for GRUPORA_DATABASE_URL (marked sync: false).
+
+services:
+  - type: web
+    name: grupora-api
+    runtime: docker
+    plan: free
+    # Pick the region closest to your Supabase project; this cannot be changed later.
+    region: oregon
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    healthCheckPath: /api/health
+    envVars:
+      - key: GRUPORA_ENVIRONMENT
+        value: production
+      # Supabase > Connect > Session pooler (IPv4, supports prepared statements).
+      # Format:
+      #   postgresql+asyncpg://postgres.<project-ref>:<password>@<pooler-host>:5432/postgres?ssl=require
+      # Percent-encode reserved characters in the password. If you use the
+      # transaction pooler (port 6543) instead, asyncpg needs statement_cache_size=0.
+      - key: GRUPORA_DATABASE_URL
+        sync: false
+      # Generated once; keep it stable (it signs sessions and encrypts stored credentials).
+      - key: GRUPORA_SECRET_KEY
+        generateValue: true
+      - key: GRUPORA_SCHEDULER_ENABLED
+        value: "true"
+
+  - type: web
+    name: grupora-web
+    runtime: docker
+    plan: free
+    region: oregon
+    rootDir: frontend
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      # The browser calls the Next.js origin, and Next proxies /api/* to the API.
+      # Keeping one origin makes the session cookie first-party, so SameSite=Lax
+      # keeps working (onrender.com is a public suffix: each service is its own site).
+      - key: NEXT_PUBLIC_API_URL
+        value: /api
+      - key: API_ORIGIN
+        fromService:
+          type: web
+          name: grupora-api
+          envVarKey: RENDER_EXTERNAL_URL
