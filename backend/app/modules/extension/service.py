@@ -91,6 +91,7 @@ class ExtensionService:
             update(ExtensionPairingCode)
             .where(
                 ExtensionPairingCode.user_id == ctx.user_id,
+                ExtensionPairingCode.tenant_id == ctx.tenant_id,
                 ExtensionPairingCode.consumed_at.is_(None),
             )
             .values(consumed_at=now)
@@ -170,8 +171,8 @@ class ExtensionService:
         self, ctx: TenantContext, data: ExtensionSettingsUpdate
     ) -> ExtensionSettingsRead:
         row = await self._settings_row(ctx.tenant_id)
-        # Explicit nulls are rejected by the schema semantics: only provided,
-        # non-null values are applied, so a NOT NULL column can never be nulled.
+        # Explicit nulls are ignored (exclude_none), so a NOT NULL column can
+        # never be nulled by a partial PATCH.
         for field, value in data.model_dump(exclude_unset=True, exclude_none=True).items():
             setattr(row, field, value)
         if row.min_delay_s > row.max_delay_s:
@@ -222,13 +223,19 @@ class ExtensionService:
         await self.sweep_expired(device.tenant_id, now)
         await self.db.commit()
 
-        # Renewable lease: claiming again while a job is active extends it
-        # instead of handing out a second job to the same device.
+        # Renewable lease: an active claim only extends its lease. The job is
+        # never re-delivered - if the extension lost it, the outcome is UNKNOWN,
+        # not a second execution.
         active = await self.repo.active_claim_for_device(device.id, now)
         if active is not None:
+            target = await self.db.get(CampaignTarget, active.target_id)
+            if target is None or target.status is not TargetStatus.PROCESSING:
+                await self._expire_claim(active, now)
+                await self.db.commit()
+                return None
             active.lease_expires_at = claim_lease(now)
             await self.db.commit()
-            return await self._job_for(active)
+            return None
 
         if limits.cooldown_until is not None and limits.cooldown_until > now:
             return None
@@ -271,14 +278,24 @@ class ExtensionService:
             await self.db.rollback()
             return None
 
-        # claimable_target only returns targets without a claim row.
-        claim = ExtensionClaim(
-            tenant_id=device.tenant_id,
-            target_id=target.id,
-            device_id=device.id,
-            lease_expires_at=claim_lease(now),
-        )
-        self.db.add(claim)
+        # A claim row may exist from a previous attempt; after a human retry it
+        # is reused for the new attempt (the audit trail lives in the activity
+        # log and the publishing executions, not in this row).
+        claim = await self.repo.claim_for_target(target.id)
+        if claim is None:
+            claim = ExtensionClaim(
+                tenant_id=device.tenant_id,
+                target_id=target.id,
+                device_id=device.id,
+                lease_expires_at=claim_lease(now),
+            )
+            self.db.add(claim)
+        else:
+            claim.device_id = device.id
+            claim.lease_expires_at = claim_lease(now)
+            claim.report_status = None
+            claim.report_reason = None
+            claim.reported_at = None
         try:
             await self.db.commit()
         except IntegrityError:
@@ -400,7 +417,10 @@ class ExtensionService:
         if data.outcome.stops_queue:
             row.cooldown_until = max(row.cooldown_until or now, checkpoint_cooldown(limits, now))
         else:
-            row.cooldown_until = now + next_pacing_delay(limits)
+            # A normal report must never shorten an active checkpoint pause.
+            row.cooldown_until = max(
+                row.cooldown_until or now, now + next_pacing_delay(limits)
+            )
 
         await self._sync_campaign(target.campaign_id)
         await self._sync_execution(target_id, execution_status, execution_message, now)

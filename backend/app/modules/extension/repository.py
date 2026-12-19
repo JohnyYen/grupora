@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.campaigns.domain import TargetStatus
@@ -95,11 +95,10 @@ class ExtensionRepository:
     async def claimable_target(self, tenant_id: uuid.UUID) -> CampaignTarget | None:
         """Oldest REQUIRES_ACTION target whose latest attempt was extension_assist.
 
-        Only targets that were never claimed are eligible. A reported claim -
-        published, failed, checkpoint, timeout, requires_action or expired -
-        is never handed out again: stopping outcomes must be resolved by a
-        human, never retried automatically. A new engine attempt re-runs the
-        adapter, which clears the old claim.
+        A target is eligible when it has no claim row, or when its last claim was
+        reported before the current attempt started - that only happens after a
+        human resolved the target and retried it, so automatic re-claims (and
+        retries of stopping outcomes) remain impossible.
         """
         latest_attempt = (
             select(func.max(PublishingExecution.attempt_number))
@@ -123,7 +122,10 @@ class ExtensionRepository:
                 PublishingExecution.attempt_number == latest_attempt,
                 Campaign.cancelled_at.is_(None),
                 FacebookGroup.status == GroupStatus.ACTIVE,
-                ExtensionClaim.id.is_(None),
+                or_(
+                    ExtensionClaim.id.is_(None),
+                    ExtensionClaim.reported_at < PublishingExecution.started_at,
+                ),
             )
             .order_by(CampaignTarget.scheduled_at.asc())
             .limit(1)

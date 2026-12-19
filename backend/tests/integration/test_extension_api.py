@@ -169,13 +169,12 @@ async def test_extension_adapter_queues_target_and_claim_reports_published(
     assert job["post"]["text"] == "Approved text"
     assert job["post"]["media"] == []
 
-    # Claiming again renews the same lease instead of handing out a second job.
+    # Claiming again only renews the lease: the job is never re-delivered.
     renewed = await client.post("/api/extension/jobs/claim", headers=device)
-    assert renewed.status_code == 200
-    assert renewed.json()["target_id"] == target_id
-    assert datetime.fromisoformat(renewed.json()["lease_expires_at"]) >= datetime.fromisoformat(
-        job["lease_expires_at"]
-    )
+    assert renewed.status_code == 204
+    async with session_factory() as session:
+        lease = await session.scalar(select(ExtensionClaim.lease_expires_at))
+        assert lease >= datetime.fromisoformat(job["lease_expires_at"])
 
     report = await client.post(
         f"/api/extension/jobs/{target_id}/report",
@@ -296,6 +295,44 @@ async def test_requires_action_outcome_is_accepted_and_report_is_idempotent(
     )
     assert again.status_code == 200, again.text
     assert again.json()["status"] == "REQUIRES_ACTION"
+
+
+async def test_timeout_report_becomes_unknown(
+    client: AsyncClient, auth: dict[str, str], session_factory
+) -> None:
+    target_id, device, _device_id, _campaign = await _queued_target(client, auth, session_factory)
+    assert (await client.post("/api/extension/jobs/claim", headers=device)).status_code == 200
+    report = await client.post(
+        f"/api/extension/jobs/{target_id}/report",
+        json={"outcome": "timeout", "reason": "publish_timeout"},
+        headers=device,
+    )
+    assert report.status_code == 200, report.text
+    # Submit may already have happened: the outcome is unverifiable.
+    assert report.json()["status"] == "UNKNOWN"
+
+
+async def test_failed_target_can_be_retried_and_claimed_again(
+    client: AsyncClient, auth: dict[str, str], session_factory
+) -> None:
+    target_id, device, _device_id, _campaign = await _queued_target(client, auth, session_factory)
+    assert (await client.post("/api/extension/jobs/claim", headers=device)).status_code == 200
+    failed = await client.post(
+        f"/api/extension/jobs/{target_id}/report",
+        json={"outcome": "failed", "reason": "facebook_error"},
+        headers=device,
+    )
+    assert failed.status_code == 200
+    assert failed.json()["status"] == "FAILED"
+
+    # A human retry starts a new attempt: only then is the target claimable again.
+    retry = await client.post(f"/api/executions/targets/{target_id}/retry", headers=auth)
+    assert retry.status_code == 200, retry.text
+    await _run_engine(session_factory)
+    assert (await get_target(client, auth, target_id))["status"] == "REQUIRES_ACTION"
+
+    claimed = await client.post("/api/extension/jobs/claim", headers=device)
+    assert claimed.status_code == 200, claimed.text
 
 
 async def test_hourly_cap_blocks_claims_until_raised(
