@@ -433,6 +433,7 @@ function BrowserExtensionCard() {
   const [minDelay, setMinDelay] = useState(30);
   const [maxDelay, setMaxDelay] = useState(120);
   const [saving, setSaving] = useState(false);
+  const [enabledBusy, setEnabledBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [riskOpen, setRiskOpen] = useState(false);
@@ -491,6 +492,23 @@ function BrowserExtensionCard() {
       setSaveError(errorMessage(err));
     } finally {
       setSaving(false);
+    }
+  }
+
+  /** The enable toggle persists immediately: it gates the whole publishing path. */
+  async function persistEnabled(next: boolean) {
+    setEnabledBusy(true);
+    setSaveError(null);
+    setSaved(false);
+    try {
+      await api("/settings/extension", { method: "PATCH", json: { enabled: next } });
+      setEnabled(next);
+      setSaved(true);
+      await reload();
+    } catch (err) {
+      setSaveError(errorMessage(err));
+    } finally {
+      setEnabledBusy(false);
     }
   }
 
@@ -563,9 +581,10 @@ function BrowserExtensionCard() {
               <input
                 type="checkbox"
                 checked={enabled}
+                disabled={enabledBusy}
                 onChange={(event) => {
                   if (event.target.checked) setRiskOpen(true);
-                  else setEnabled(false);
+                  else void persistEnabled(false);
                 }}
               />
               {t("Enable extension-assisted publishing")}
@@ -764,10 +783,11 @@ function BrowserExtensionCard() {
         )}
         confirmLabel={t("I understand, enable")}
         destructive={false}
+        busy={enabledBusy}
         onCancel={() => setRiskOpen(false)}
         onConfirm={() => {
-          setEnabled(true);
           setRiskOpen(false);
+          void persistEnabled(true);
         }}
       />
 
