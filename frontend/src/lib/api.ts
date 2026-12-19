@@ -1,8 +1,12 @@
 import { apiErrorMessage, readStoredLocale, resolveLocale } from "@/lib/i18n";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
-const TOKEN_KEY = "grupora.token";
 export const UNAUTHORIZED_EVENT = "grupora:unauthorized";
+
+// The web session lives in an httpOnly cookie set by the API, so it survives
+// reloads without ever being readable from JavaScript. This in-memory copy
+// only keeps the current tab working between calls.
+let memoryToken: string | null = null;
 
 export class ApiError extends Error {
   status: number;
@@ -16,14 +20,11 @@ export class ApiError extends Error {
 }
 
 export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-  return window.localStorage.getItem(TOKEN_KEY);
+  return memoryToken;
 }
 
 export function setToken(token: string | null): void {
-  if (typeof window === "undefined") return;
-  if (token) window.localStorage.setItem(TOKEN_KEY, token);
-  else window.localStorage.removeItem(TOKEN_KEY);
+  memoryToken = token;
 }
 
 async function toApiError(response: Response): Promise<ApiError> {
@@ -63,7 +64,16 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
 
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { ...options, headers, body });
+    // Cookies ride along on cross-origin calls to the API (localhost ports
+    // share a site). With SameSite=Lax and JSON-only request bodies, a
+    // cross-site page can neither send the cookie on a POST nor forge the
+    // content type, which is the CSRF mitigation for the session cookie.
+    response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers,
+      body,
+      credentials: "include",
+    });
   } catch {
     const locale = resolveLocale({
       stored: typeof window === "undefined" ? null : readStoredLocale(window.localStorage),
@@ -86,7 +96,7 @@ export async function apiBlob(path: string): Promise<Blob> {
   if (token) headers.set("Authorization", `Bearer ${token}`);
   let response: Response;
   try {
-    response = await fetch(`${API_URL}${path}`, { headers });
+    response = await fetch(`${API_URL}${path}`, { headers, credentials: "include" });
   } catch {
     const locale = resolveLocale({
       stored: typeof window === "undefined" ? null : readStoredLocale(window.localStorage),

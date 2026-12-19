@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import (
 from app.core.config.settings import settings
 from app.core.database.base import Base
 from app.core.database.session import get_db
+from app.core.security.rate_limit import reset_rate_limits
 from app.main import create_app
 
 # SQLite is the default so the suite runs locally without Docker or Postgres.
@@ -39,6 +40,11 @@ def _enable_sqlite_foreign_keys(engine: AsyncEngine) -> None:
         cursor = dbapi_connection.cursor()
         cursor.execute("PRAGMA foreign_keys=ON")
         cursor.close()
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limits() -> None:
+    reset_rate_limits()
 
 
 async def _postgres_test_url() -> URL:

@@ -6,11 +6,11 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from app.core.exceptions.errors import AppError
+from app.core.security.rate_limit import reset_rate_limits
 from app.modules.extension.dependencies import (
     RATE_LIMIT_MAX_REQUESTS,
     DeviceContext,
     enforce_device_rate_limit,
-    reset_rate_limits,
 )
 from app.modules.extension.domain import (
     EffectiveLimits,

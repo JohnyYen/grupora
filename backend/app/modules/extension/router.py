@@ -6,11 +6,12 @@ from fastapi import APIRouter, Request, Response, status
 from fastapi.responses import Response as RawResponse
 
 from app.core.database.deps import DbSession
+from app.core.security.rate_limit import enforce_fixed_window
 from app.modules.auth.dependencies import TenantOwner
 from app.modules.extension.dependencies import (
     PAIR_RATE_LIMIT_MAX_REQUESTS,
+    RATE_LIMIT_WINDOW_SECONDS,
     CurrentDevice,
-    enforce_fixed_window,
 )
 from app.modules.extension.schemas import (
     DeviceRead,
@@ -67,7 +68,11 @@ async def revoke_device(device_id: uuid.UUID, ctx: TenantOwner, db: DbSession) -
 @router.post("/pair", response_model=PairResponse, status_code=201)
 async def pair(data: PairRequest, request: Request, db: DbSession) -> PairResponse:
     client = request.client.host if request.client else "unknown"
-    enforce_fixed_window(f"pair:{client}", max_requests=PAIR_RATE_LIMIT_MAX_REQUESTS)
+    enforce_fixed_window(
+        f"pair:{client}",
+        max_requests=PAIR_RATE_LIMIT_MAX_REQUESTS,
+        window_seconds=RATE_LIMIT_WINDOW_SECONDS,
+    )
     return await ExtensionService(db).pair(data)
 
 

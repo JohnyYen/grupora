@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
-import { api, getToken, setToken, UNAUTHORIZED_EVENT } from "@/lib/api";
+import { api, setToken, UNAUTHORIZED_EVENT } from "@/lib/api";
 import type { TokenResponse, User } from "@/lib/types";
 
 interface AuthContextValue {
@@ -10,7 +10,7 @@ interface AuthContextValue {
   user: User | null;
   login: (email: string, password: string) => Promise<void>;
   setup: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
@@ -22,10 +22,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     let cancelled = false;
     async function restore() {
-      if (!getToken()) {
-        setReady(true);
-        return;
-      }
+      // The session cookie is httpOnly, so ask the API who we are instead of
+      // looking for a token in storage.
       try {
         const me = await api<User>("/auth/me");
         if (!cancelled) setUser(me);
@@ -66,7 +64,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [authenticate]
   );
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
+    try {
+      await api("/auth/logout", { method: "POST" });
+    } catch {
+      // Local state must clear even when the cookie could not be revoked.
+    }
     setToken(null);
     setUser(null);
   }, []);

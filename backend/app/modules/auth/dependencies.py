@@ -4,12 +4,13 @@ import uuid
 from typing import Annotated
 
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.database.deps import DbSession
 from app.core.exceptions.errors import AuthenticationError, PermissionDeniedError
 from app.core.security.tokens import decode_access_token
+from app.modules.auth.cookies import SESSION_COOKIE_NAME
 from app.modules.auth.models import User
 from app.modules.tenancy.context import TenantContext
 from app.modules.tenancy.models import MembershipRole
@@ -19,12 +20,16 @@ _bearer = HTTPBearer(auto_error=False)
 
 
 async def get_token_payload(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
 ) -> dict:
-    if credentials is None:
+    # Web sessions live in an httpOnly cookie; API clients keep using the
+    # bearer header, which wins when both are present.
+    token = credentials.credentials if credentials else request.cookies.get(SESSION_COOKIE_NAME)
+    if not token:
         raise AuthenticationError("Authentication required")
     try:
-        return decode_access_token(credentials.credentials)
+        return decode_access_token(token)
     except jwt.PyJWTError as exc:
         raise AuthenticationError("Invalid or expired token") from exc
 

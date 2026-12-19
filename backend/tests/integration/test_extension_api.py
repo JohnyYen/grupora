@@ -10,7 +10,7 @@ from httpx import AsyncClient
 from sqlalchemy import select, update
 
 from app.core.config.settings import settings
-from app.modules.extension.dependencies import reset_rate_limits
+from app.core.security.rate_limit import reset_rate_limits
 from app.modules.extension.models import (
     ExtensionClaim,
     ExtensionDevice,
