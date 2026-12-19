@@ -85,11 +85,6 @@ export default function OverviewPage() {
       {data ? (
         <>
           <div className="stats-grid">
-            <StatCard
-              label="Groups"
-              value={data.groups.total}
-              hint={`${data.groups.active} active`}
-            />
             <StatCard label="Posts" value={data.posts.total} hint={`${data.posts.drafts} drafts`} />
             <StatCard
               label="Queued targets"
@@ -98,39 +93,10 @@ export default function OverviewPage() {
               hint="scheduled or pending"
             />
             <StatCard
-              label="Published"
-              value={data.targets["PUBLISHED"] ?? 0}
-              tone="success"
-              hint="confirmed"
-            />
-            <StatCard
-              label="Failed"
-              value={data.targets["FAILED"] ?? 0}
-              tone="danger"
-              hint="need a look"
-            />
-            <StatCard
               label="Needs attention"
               value={attention}
               tone="warning"
               hint="unknown or requires action"
-            />
-            <StatCard
-              label="Contacts"
-              value={data.crm.contacts_total}
-              hint={`${data.crm.contacts_new} new`}
-            />
-            <StatCard
-              label="Appointments"
-              value={data.crm.appointments_scheduled}
-              tone="warning"
-              hint="scheduled"
-            />
-            <StatCard
-              label="Conversion"
-              value={`${(data.crm.conversion_rate * 100).toFixed(1)}%`}
-              tone="success"
-              hint={`${data.crm.contacts_converted} converted`}
             />
           </div>
 
@@ -185,16 +151,18 @@ export default function OverviewPage() {
             </Card>
 
             <Card title="Campaigns by status">
-              {Object.keys(data.campaigns).length === 0 ? (
+              {Object.values(data.campaigns).every((count) => count === 0) ? (
                 <EmptyState title="No campaigns yet" />
               ) : (
                 <div className="stack">
-                  {Object.entries(data.campaigns).map(([status, count]) => (
-                    <div key={status} className="list-row">
-                      <StatusBadge status={status} />
-                      <strong>{count}</strong>
-                    </div>
-                  ))}
+                  {Object.entries(data.campaigns)
+                    .filter(([, count]) => count > 0)
+                    .map(([status, count]) => (
+                      <div key={status} className="list-row">
+                        <StatusBadge status={status} />
+                        <strong>{count}</strong>
+                      </div>
+                    ))}
                 </div>
               )}
             </Card>
