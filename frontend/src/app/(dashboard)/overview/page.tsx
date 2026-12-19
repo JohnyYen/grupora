@@ -15,6 +15,7 @@ import {
   Card,
   EmptyState,
   ErrorBox,
+  Notice,
   PageHeader,
   Spinner,
   StatCard,
@@ -60,6 +61,15 @@ export default function OverviewPage() {
           </>
         }
       />
+
+      {attention > 0 ? (
+        <Notice tone="error">
+          <strong>
+            {t("Needs attention")}: {attention}
+          </strong>{" "}
+          <Link href="/executions">{t("Executions")}</Link>
+        </Notice>
+      ) : null}
 
       {onboardingHidden ? null : (
         <CampaignOnboardingCard
@@ -158,7 +168,16 @@ export default function OverviewPage() {
                           )}
                         </div>
                       </div>
-                      <StatusBadge status={item.status} />
+                      <div className="row gap">
+                        <StatusBadge status={item.status} />
+                        <Link
+                          className="btn btn-secondary btn-small"
+                          href="/campaigns"
+                          aria-label={`Open ${item.name} in campaigns`}
+                        >
+                          Open
+                        </Link>
+                      </div>
                     </li>
                   ))}
                 </ul>
