@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { FormEvent, useDeferredValue, useEffect, useRef, useState } from "react";
 
 import { AuthedImage } from "@/components/authed-image";
@@ -52,6 +53,7 @@ interface PageNotice {
 
 export default function PostsPage() {
   const { locale, t } = useI18n();
+  const router = useRouter();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState<"" | PostStatus>("");
@@ -380,6 +382,14 @@ export default function PostsPage() {
                         <td>
                           <div className="row gap" style={{ justifyContent: "flex-end" }}>
                             <Button
+                              variant="secondary"
+                              small
+                              disabled={rowBusy}
+                              onClick={() => router.push(`/campaigns?post=${post.id}`)}
+                            >
+                              {t("Schedule")}
+                            </Button>
+                            <Button
                               variant="ghost"
                               small
                               disabled={rowBusy}
@@ -431,6 +441,14 @@ export default function PostsPage() {
         wide
         footer={
           <>
+            {editing ? (
+              <Button
+                variant="secondary"
+                onClick={() => router.push(`/campaigns?post=${editing.id}`)}
+              >
+                {t("Schedule")}
+              </Button>
+            ) : null}
             <Button variant="secondary" disabled={saving || uploading} onClick={closeEditor}>
               Close
             </Button>
