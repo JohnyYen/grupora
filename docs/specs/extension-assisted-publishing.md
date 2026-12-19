@@ -53,7 +53,7 @@ warning in the UI, and ships with the guardrails below.
 - Extension offline: the target remains `REQUIRES_ACTION` (claimable when the
   extension comes back). It is **never** marked FAILED just for being offline.
 
-The extension claims the job (15-minute lease, renewable) -> `PROCESSING`:
+The extension claims the job (15-minute lease, never renewed: asking for work while a claim is active retires it as `UNKNOWN`) -> `PROCESSING`:
 
 - Report `published` -> `PUBLISHED`.
 - Report `failed(reason)` -> `FAILED` (manual retry per existing policy).
