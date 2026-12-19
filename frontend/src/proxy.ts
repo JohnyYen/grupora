@@ -5,19 +5,21 @@ const isDev = process.env.NODE_ENV !== "production";
 
 // CSP source expressions must be origins, not URLs with paths, so strip the
 // path from NEXT_PUBLIC_API_URL (e.g. http://localhost:8000/api).
-function resolveApiOrigin(): string {
+function resolveApiOrigin(): string | null {
   const raw = process.env.NEXT_PUBLIC_API_URL;
   if (!raw) return "http://localhost:8000";
   try {
     return new URL(raw).origin;
   } catch {
-    return "http://localhost:8000";
+    // Relative API URL (e.g. "/api"): same-origin, already covered by 'self'.
+    return null;
   }
 }
 
 export function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString("base64");
   const apiOrigin = resolveApiOrigin();
+  const apiSource = apiOrigin ? ` ${apiOrigin}` : "";
 
   const contentSecurityPolicy = [
     "default-src 'self'",
@@ -28,8 +30,8 @@ export function proxy(request: NextRequest) {
     // The app relies heavily on inline styles.
     "style-src 'self' 'unsafe-inline'",
     // Media is served by the API origin; blob: covers images fetched with auth.
-    `img-src 'self' data: blob: ${apiOrigin}`,
-    `connect-src 'self' ${apiOrigin}`,
+    `img-src 'self' data: blob:${apiSource}`,
+    `connect-src 'self'${apiSource}`,
     "font-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

@@ -11,6 +11,15 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  async rewrites() {
+    // When API_ORIGIN is set (Render deployment), the browser talks to this
+    // origin and Next proxies /api/* to the FastAPI service. One origin keeps
+    // the session cookie first-party (SameSite=Lax). Unset locally, where the
+    // frontend calls the API URL directly.
+    const apiOrigin = process.env.API_ORIGIN?.replace(/\/+$/, "");
+    if (!apiOrigin) return [];
+    return [{ source: "/api/:path*", destination: `${apiOrigin}/api/:path*` }];
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },
