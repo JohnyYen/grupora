@@ -2,9 +2,11 @@ import { expect, type Page } from "@playwright/test";
 
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8010);
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3010);
+const GRAPH_STUB_PORT = Number(process.env.E2E_GRAPH_STUB_PORT ?? 8020);
 
 export const API_URL = `http://localhost:${API_PORT}/api`;
 export const WEB_URL = `http://localhost:${WEB_PORT}`;
+export const GRAPH_STUB_URL = `http://127.0.0.1:${GRAPH_STUB_PORT}`;
 
 export const OWNER = {
   email: "owner@example.com",

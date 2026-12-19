@@ -4,9 +4,11 @@ import { defineConfig, devices } from "@playwright/test";
 
 const WEB_PORT = Number(process.env.E2E_WEB_PORT ?? 3010);
 const API_PORT = Number(process.env.E2E_API_PORT ?? 8010);
+const GRAPH_STUB_PORT = Number(process.env.E2E_GRAPH_STUB_PORT ?? 8020);
 
 export const WEB_URL = `http://localhost:${WEB_PORT}`;
 export const API_URL = `http://localhost:${API_PORT}/api`;
+export const GRAPH_STUB_URL = `http://127.0.0.1:${GRAPH_STUB_PORT}`;
 
 const AUTH_FILE = path.join(__dirname, ".auth", "owner.json");
 
@@ -46,13 +48,21 @@ export default defineConfig({
   ],
   webServer: [
     {
+      command: "node scripts/graph-stub.mjs",
+      url: `${GRAPH_STUB_URL}/__health`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+      env: { E2E_GRAPH_STUB_PORT: String(GRAPH_STUB_PORT) },
+    },
+    {
       command: "bash scripts/start-backend.sh",
       url: `http://127.0.0.1:${API_PORT}/api/health`,
       reuseExistingServer: false,
       timeout: 180_000,
+      env: { E2E_GRAPH_URL: GRAPH_STUB_URL },
     },
     {
-      command: `npm --prefix ../frontend run dev -- -p ${WEB_PORT}`,
+      command: "bash scripts/start-frontend.sh",
       url: WEB_URL,
       reuseExistingServer: false,
       timeout: 180_000,

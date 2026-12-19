@@ -36,6 +36,19 @@ export interface Campaign {
   targets: Target[];
 }
 
+export interface CampaignPage {
+  items: Campaign[];
+  total: number;
+}
+
+export interface Account {
+  id: string;
+  account_name: string;
+  connection_status: string;
+  connection_type: string;
+  external_account_id: string | null;
+}
+
 export interface CampaignOnboardingState {
   dismissed: boolean;
 }
@@ -118,13 +131,32 @@ export async function seedGroup(
   request: APIRequestContext,
   token: string,
   name: string,
-  url: string
+  url: string,
+  targetKind: "GROUP" | "PAGE" = "GROUP"
 ): Promise<Group> {
   return api<Group>(request, token, "POST", "/groups", {
     name,
     url,
-    target_kind: "GROUP",
+    target_kind: targetKind,
     categories: ["e2e"],
+  });
+}
+
+export async function seedAccount(
+  request: APIRequestContext,
+  token: string,
+  accountName: string,
+  options: {
+    connectionType?: "SESSION" | "PAGE_TOKEN";
+    accessToken?: string;
+    externalId?: string;
+  } = {}
+): Promise<Account> {
+  return api<Account>(request, token, "POST", "/accounts", {
+    account_name: accountName,
+    connection_type: options.connectionType ?? "SESSION",
+    access_token: options.accessToken ?? null,
+    external_account_id: options.externalId ?? null,
   });
 }
 
@@ -198,6 +230,50 @@ export async function waitForTargetStatus(
     .toBe(status);
   if (!target) throw new Error("target not found");
   return target;
+}
+
+/** Waits until the target whose destination snapshot is `groupName` reaches `status`. */
+export async function waitForTargetStatusByName(
+  request: APIRequestContext,
+  token: string,
+  campaignId: string,
+  groupName: string,
+  status: string,
+  timeout = 30_000
+): Promise<Target> {
+  let target: Target | undefined;
+  await expect
+    .poll(
+      async () => {
+        const page = await api<TargetPage>(
+          request,
+          token,
+          "GET",
+          `/executions/targets?campaign_id=${campaignId}`
+        );
+        target = page.items.find((item) => item.group_snapshot.name === groupName);
+        return target?.status;
+      },
+      {
+        timeout,
+        message: `target for "${groupName}" in campaign ${campaignId} should reach ${status}`,
+      }
+    )
+    .toBe(status);
+  if (!target) throw new Error(`target for ${groupName} not found`);
+  return target;
+}
+
+/** Finds a campaign by its (unique) name through the campaigns API. */
+export async function findCampaignByName(
+  request: APIRequestContext,
+  token: string,
+  name: string
+): Promise<Campaign> {
+  const page = await api<CampaignPage>(request, token, "GET", "/campaigns?page_size=100");
+  const campaign = page.items.find((item) => item.name === name);
+  if (!campaign) throw new Error(`campaign "${name}" not found`);
+  return campaign;
 }
 
 export async function resolveTarget(
