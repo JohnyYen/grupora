@@ -43,12 +43,15 @@ npm run build        # bundles into extension/dist/
 
 1. Start the Grupora backend (default `http://localhost:8000`).
 2. In Grupora, open **Settings -> Browser extension** and generate a pairing code.
-3. Click the extension icon, keep the API base URL (`http://localhost:8000/api` by
-   default), paste the one-time code and press **Pair**.
+3. Click the extension icon, paste the one-time code and press **Pair**.
 4. The token is stored only in `chrome.storage.local`; **Disconnect** removes it.
 
-If the API runs somewhere else, change the URL and press **Save URL**. Chrome asks
-for permission to reach that origin (the default `localhost:8000` is pre-granted).
+The API address is not editable in the popup: it is baked in at build time
+(`GRUPORA_API_URL`, default `http://localhost:8000/api`) so a paired device token
+can only ever talk to the server that issued it. To point the extension at
+another server, rebuild it with
+`GRUPORA_API_URL=https://api.example.com/api npm run build` and add that origin to
+`host_permissions` in `manifest.json`.
 
 Make sure the browser profile you use is already logged into Facebook. The
 extension uses that live session; it never sees your password.

@@ -88,7 +88,6 @@ async function createHarness(options: HarnessOptions = {}) {
     ...defaultConfig(),
     ...(paired
       ? {
-          apiBaseUrl: "http://api.test/api",
           deviceToken: "token-1",
           deviceName: "test device",
         }
@@ -248,14 +247,13 @@ test("deterministic job errors are reported as failed", async () => {
   });
 });
 
-test("pair exchanges the code, stores the token and normalizes the API URL", async () => {
+test("pair exchanges the code and stores the token", async () => {
   const { api, controller, store } = await createHarness({ paired: false });
-  const result = await controller.pair(" CODE-1 ", "http://api.test/api///", "Chrome on Linux");
+  const result = await controller.pair(" CODE-1 ", "Chrome on Linux");
 
   assert.deepEqual(result, { ok: true });
   const config = await loadConfig(store);
   assert.equal(config.deviceToken, "paired-token");
-  assert.equal(config.apiBaseUrl, "http://api.test/api");
   assert.equal(config.deviceName, "Chrome on Linux");
   assert.deepEqual(api.pairCalls, [{ code: "CODE-1", deviceName: "Chrome on Linux" }]);
   assert.equal(api.heartbeats, 1, "pairing refreshes the caps right away");
@@ -264,7 +262,7 @@ test("pair exchanges the code, stores the token and normalizes the API URL", asy
 test("pair surfaces backend errors without storing a token", async () => {
   const { api, controller, store } = await createHarness({ paired: false });
   api.pairError = new Error("invalid or expired code");
-  const result = await controller.pair("bad", "http://api.test/api", "device");
+  const result = await controller.pair("bad", "device");
   assert.deepEqual(result, { ok: false, error: "invalid or expired code" });
   assert.equal((await loadConfig(store)).deviceToken, null);
 });
@@ -355,19 +353,4 @@ test("a failed report is retried before any new claim (no duplicate execution)",
   assert.equal(runtime.pendingReport, null);
   assert.equal(runtime.activeJob, null);
   assert.deepEqual(executed, ["t1"]);
-});
-
-test("changing the API origin clears the device token", async () => {
-  const { controller, store } = await createHarness();
-  await controller.setApiBaseUrl("http://other.test/api");
-  const config = await loadConfig(store);
-  assert.equal(config.deviceToken, null);
-  assert.equal(config.apiBaseUrl, "http://other.test/api");
-});
-
-test("a same-origin URL change keeps the device token", async () => {
-  const { controller, store } = await createHarness();
-  await controller.setApiBaseUrl("http://api.test/other-path");
-  const config = await loadConfig(store);
-  assert.equal(config.deviceToken, "token-1");
 });

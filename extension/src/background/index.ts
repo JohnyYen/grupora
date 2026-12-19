@@ -4,6 +4,7 @@ import { loadConfig, loadRuntime, saveConfig, saveRuntime } from "../shared/conf
 import {
   ALARMS,
   CLAIM_INTERVAL_MS,
+  DEFAULT_API_BASE_URL,
   HEARTBEAT_INTERVAL_MS,
   JOB_TIMEOUT_MS,
   MAX_MEDIA_BYTES,
@@ -31,7 +32,7 @@ const controller = new BackgroundController({
     const config = await loadConfig(store);
     if (!config.deviceToken) throw new Error("Extension is not paired");
     const api = new ExtensionApi({
-      baseUrl: config.apiBaseUrl,
+      baseUrl: DEFAULT_API_BASE_URL,
       token: config.deviceToken,
     });
     const payloads: MediaPayload[] = [];
@@ -78,15 +79,12 @@ const controller = new BackgroundController({
 async function handleUiRequest(request: UiRequest): Promise<unknown> {
   switch (request.type) {
     case "pair":
-      return controller.pair(request.code, request.apiBaseUrl, request.deviceName);
+      return controller.pair(request.code, request.deviceName);
     case "disconnect":
       await controller.disconnect();
       return { ok: true };
     case "getStatus":
       return controller.status();
-    case "setApiBaseUrl":
-      await controller.setApiBaseUrl(request.apiBaseUrl);
-      return { ok: true };
     case "checkNow":
       await controller.heartbeat();
       await controller.tick();

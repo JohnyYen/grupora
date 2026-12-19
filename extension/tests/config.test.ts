@@ -41,19 +41,17 @@ test("config and runtime default when storage is empty", async () => {
 
 test("config round-trips through storage", async () => {
   const store = new MemoryStore();
-  const config = { ...defaultConfig(), deviceToken: "token", apiBaseUrl: "http://x/api" };
+  const config = { ...defaultConfig(), deviceToken: "token" };
   await saveConfig(store, config);
   assert.deepEqual(await loadConfig(store), config);
 });
 
 test("normalizeConfig repairs partial or hostile stored values", () => {
   const config = normalizeConfig({
-    apiBaseUrl: "  ",
     deviceToken: "",
     deviceName: 42,
     settings: { maxPerHour: 0, minDelayS: 90, maxDelayS: 10 },
   });
-  assert.equal(config.apiBaseUrl, "http://localhost:8000/api");
   assert.equal(config.deviceToken, null);
   assert.equal(config.deviceName, null);
   assert.equal(config.settings.maxPerHour, 1);

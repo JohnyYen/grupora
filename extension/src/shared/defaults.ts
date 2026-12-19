@@ -1,6 +1,16 @@
 import type { ExtensionSettings } from "./types.ts";
 
-export const DEFAULT_API_BASE_URL = "http://localhost:8000/api";
+/**
+ * The API origin is fixed when the extension is built (GRUPORA_API_URL), never
+ * typed by the end user: a paired device token can only ever talk to the server
+ * that issued it. The `typeof` guard keeps unit tests (plain Node, no bundler)
+ * working when the build-time constant is not defined.
+ */
+declare const __GRUPORA_API_BASE_URL__: string | undefined;
+
+export const DEFAULT_API_BASE_URL =
+  (typeof __GRUPORA_API_BASE_URL__ === "string" ? __GRUPORA_API_BASE_URL__ : "") ||
+  "http://localhost:8000/api";
 
 export const DEFAULT_SETTINGS: ExtensionSettings = {
   // Opt-in: the backend starts disabled and the owner must enable it in Settings.

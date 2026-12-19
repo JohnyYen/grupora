@@ -1,4 +1,4 @@
-import { DEFAULT_API_BASE_URL, DEFAULT_SETTINGS, STORAGE_KEYS } from "./defaults.ts";
+import { DEFAULT_SETTINGS, STORAGE_KEYS } from "./defaults.ts";
 import type { KeyValueStore } from "./storage.ts";
 import type {
   ConnectionState,
@@ -10,7 +10,6 @@ import type {
 
 export function defaultConfig(): ExtensionConfig {
   return {
-    apiBaseUrl: DEFAULT_API_BASE_URL,
     deviceToken: null,
     deviceName: null,
     pairedAt: null,
@@ -69,10 +68,6 @@ export function normalizeConfig(raw: unknown): ExtensionConfig {
   const source = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const token = typeof source.deviceToken === "string" && source.deviceToken ? source.deviceToken : null;
   return {
-    apiBaseUrl:
-      typeof source.apiBaseUrl === "string" && source.apiBaseUrl.trim()
-        ? source.apiBaseUrl.trim()
-        : DEFAULT_API_BASE_URL,
     deviceToken: token,
     deviceName: typeof source.deviceName === "string" ? source.deviceName : null,
     pairedAt: typeof source.pairedAt === "string" ? source.pairedAt : null,

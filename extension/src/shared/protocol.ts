@@ -2,10 +2,9 @@ import type { Job, JobResult, MediaPayload } from "./types.ts";
 
 /** Messages sent by the popup/options UI to the service worker. */
 export type UiRequest =
-  | { type: "pair"; code: string; apiBaseUrl: string; deviceName: string }
+  | { type: "pair"; code: string; deviceName: string }
   | { type: "disconnect" }
   | { type: "getStatus" }
-  | { type: "setApiBaseUrl"; apiBaseUrl: string }
   | { type: "checkNow" };
 
 export interface PairResponse {
@@ -36,7 +35,6 @@ export function isUiRequest(value: unknown): value is UiRequest {
     type === "pair" ||
     type === "disconnect" ||
     type === "getStatus" ||
-    type === "setApiBaseUrl" ||
     type === "checkNow"
   );
 }

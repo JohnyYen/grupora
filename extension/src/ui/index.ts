@@ -9,12 +9,10 @@ function byId<T extends HTMLElement>(id: string): T {
   return element as T;
 }
 
-const apiUrlInput = byId<HTMLInputElement>("api-url");
 const pairingCodeInput = byId<HTMLInputElement>("pairing-code");
 const deviceNameInput = byId<HTMLInputElement>("device-name");
 const pairButton = byId<HTMLButtonElement>("pair");
 const disconnectButton = byId<HTMLButtonElement>("disconnect");
-const saveUrlButton = byId<HTMLButtonElement>("save-url");
 const checkNowButton = byId<HTMLButtonElement>("check-now");
 const feedback = byId<HTMLParagraphElement>("pairing-feedback");
 const badge = byId<HTMLSpanElement>("connection-badge");
@@ -61,7 +59,6 @@ function renderStatus(status: StatusSnapshot): void {
 
   if (!prefilled) {
     prefilled = true;
-    apiUrlInput.value = status.apiBaseUrl;
     if (status.deviceName) deviceNameInput.value = status.deviceName;
   }
 }
@@ -87,17 +84,6 @@ function showFeedback(message: string, kind: "ok" | "error" | null): void {
   feedback.className = kind ? `feedback ${kind}` : "feedback";
 }
 
-async function requestOriginPermission(rawUrl: string): Promise<boolean> {
-  try {
-    const origin = new URL(rawUrl).origin + "/*";
-    if (!chrome.permissions?.request) return true;
-    return await chrome.permissions.request({ origins: [origin] });
-  } catch {
-    // Invalid URL: let the API call surface the error in the status area.
-    return true;
-  }
-}
-
 pairButton.addEventListener("click", async () => {
   pairButton.disabled = true;
   showFeedback("Pairing…", null);
@@ -105,7 +91,6 @@ pairButton.addEventListener("click", async () => {
     const result = await send<PairResponse>({
       type: "pair",
       code: pairingCodeInput.value,
-      apiBaseUrl: apiUrlInput.value,
       deviceName: deviceNameInput.value,
     });
     if (result?.ok) {
@@ -131,27 +116,6 @@ disconnectButton.addEventListener("click", async () => {
     showFeedback(error instanceof Error ? error.message : String(error), "error");
   } finally {
     disconnectButton.disabled = false;
-    await refresh();
-  }
-});
-
-saveUrlButton.addEventListener("click", async () => {
-  const url = apiUrlInput.value.trim();
-  saveUrlButton.disabled = true;
-  try {
-    // Must be the first await in the click handler: Chrome only grants the
-    // optional host permission while the user gesture is still active.
-    const granted = await requestOriginPermission(url);
-    if (!granted) {
-      showFeedback("Permission to reach that API origin was not granted.", "error");
-      return;
-    }
-    await send({ type: "setApiBaseUrl", apiBaseUrl: url });
-    showFeedback("API base URL saved.", "ok");
-  } catch (error) {
-    showFeedback(error instanceof Error ? error.message : String(error), "error");
-  } finally {
-    saveUrlButton.disabled = false;
     await refresh();
   }
 });

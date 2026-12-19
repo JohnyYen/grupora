@@ -82,7 +82,6 @@ export interface RuntimeState {
 }
 
 export interface ExtensionConfig {
-  apiBaseUrl: string;
   deviceToken: string | null;
   deviceName: string | null;
   pairedAt: string | null;
@@ -92,7 +91,6 @@ export interface ExtensionConfig {
 export interface StatusSnapshot {
   paired: boolean;
   deviceName: string | null;
-  apiBaseUrl: string;
   connection: ConnectionState;
   lastHeartbeatAt: number | null;
   lastError: string | null;

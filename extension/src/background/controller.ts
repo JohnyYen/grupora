@@ -1,10 +1,9 @@
 import {
   ApiError,
   AuthError,
-  normalizeBaseUrl,
   type HeartbeatResult,
 } from "../shared/api.ts";
-import { COOLDOWN_MS, LEASE_MS } from "../shared/defaults.ts";
+import { COOLDOWN_MS, DEFAULT_API_BASE_URL, LEASE_MS } from "../shared/defaults.ts";
 import { normalizeSettings } from "../shared/config.ts";
 import {
   DAY_MS,
@@ -74,14 +73,6 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
-function originOf(rawUrl: string): string | null {
-  try {
-    return new URL(rawUrl).origin;
-  } catch {
-    return null;
-  }
-}
-
 /** Errors that retrying can never fix: the pending report must be dropped. */
 function isPermanentReportError(error: unknown): boolean {
   if (!(error instanceof ApiError)) return false;
@@ -108,18 +99,16 @@ export class BackgroundController {
     return run;
   }
 
-  async pair(code: string, apiBaseUrl: string, deviceName: string): Promise<PairResult> {
+  async pair(code: string, deviceName: string): Promise<PairResult> {
     return this.serialize(async () => {
       const trimmedCode = code.trim();
       if (!trimmedCode) return { ok: false, error: "Pairing code is required" };
-      const baseUrl = normalizeBaseUrl(apiBaseUrl);
       const name = deviceName.trim() || "Chrome extension";
       try {
-        const token = await this.deps.createApi(baseUrl, null).pair(trimmedCode, name);
+        const token = await this.deps.createApi(DEFAULT_API_BASE_URL, null).pair(trimmedCode, name);
         const config = await this.deps.loadConfig();
         await this.deps.saveConfig({
           ...config,
-          apiBaseUrl: baseUrl,
           deviceToken: token,
           deviceName: name,
           pairedAt: new Date(this.deps.now()).toISOString(),
@@ -162,36 +151,6 @@ export class BackgroundController {
     });
   }
 
-  async setApiBaseUrl(apiBaseUrl: string): Promise<void> {
-    return this.serialize(async () => {
-      const config = await this.deps.loadConfig();
-      const next = normalizeBaseUrl(apiBaseUrl);
-      if (next === config.apiBaseUrl) return;
-      // The device token is bound to the server that issued it: never send it
-      // to a different origin.
-      const sameOrigin = originOf(next) === originOf(config.apiBaseUrl);
-      await this.deps.saveConfig({
-        ...config,
-        apiBaseUrl: next,
-        deviceToken: sameOrigin ? config.deviceToken : null,
-        deviceName: sameOrigin ? config.deviceName : null,
-        pairedAt: sameOrigin ? config.pairedAt : null,
-      });
-      if (!sameOrigin) {
-        const runtime = await this.deps.loadRuntime();
-        // The active claim and its pending report belong to the old origin.
-        await this.deps.saveRuntime({
-          ...runtime,
-          activeJob: null,
-          pendingReport: null,
-          connection: "unpaired",
-          lastError: null,
-          nextClaimAt: null,
-        });
-      }
-    });
-  }
-
   async status(): Promise<StatusSnapshot> {
     return this.serialize(async () => {
       const config = await this.deps.loadConfig();
@@ -206,7 +165,6 @@ export class BackgroundController {
       return {
         paired: Boolean(config.deviceToken),
         deviceName: config.deviceName,
-        apiBaseUrl: config.apiBaseUrl,
         connection,
         lastHeartbeatAt: runtime.lastHeartbeatAt,
         lastError: runtime.lastError,
@@ -237,7 +195,7 @@ export class BackgroundController {
     const now = this.deps.now();
     try {
       const result = await this.deps
-        .createApi(config.apiBaseUrl, config.deviceToken)
+        .createApi(DEFAULT_API_BASE_URL, config.deviceToken)
         .heartbeat();
       const settings = normalizeSettings({ ...config.settings, ...result.settings });
       const cooldownUntil = mergeCooldown(runtime.cooldownUntil, result.cooldownUntil);
@@ -304,7 +262,7 @@ export class BackgroundController {
       const pending = runtime.pendingReport;
       try {
         await this.deps
-          .createApi(config.apiBaseUrl, config.deviceToken)
+          .createApi(DEFAULT_API_BASE_URL, config.deviceToken)
           .report(pending.targetId, pending.result);
         await this.deps.saveRuntime({
           ...runtime,
@@ -348,7 +306,7 @@ export class BackgroundController {
           lastError: `interrupted job ${targetId}`,
         });
         try {
-          await this.deps.createApi(config.apiBaseUrl, config.deviceToken).report(targetId, {
+          await this.deps.createApi(DEFAULT_API_BASE_URL, config.deviceToken).report(targetId, {
             outcome: "requires_action",
             reason: "extension_interrupted",
           });
@@ -379,7 +337,7 @@ export class BackgroundController {
 
     let job: Job | null;
     try {
-      job = await this.deps.createApi(config.apiBaseUrl, config.deviceToken).claimJob();
+      job = await this.deps.createApi(DEFAULT_API_BASE_URL, config.deviceToken).claimJob();
     } catch (error) {
       const connection = error instanceof AuthError ? "revoked" : "error";
       await this.deps.saveRuntime({
@@ -428,8 +386,8 @@ export class BackgroundController {
       this.deps.log("job report skipped: superseded", { targetId: job.targetId });
       return;
     }
-    // Report to the origin that issued the claim: a URL change mid-job must
-    // never send this token to a different server.
+    // Report with the token from the claim: a later re-pair must never change
+    // which device is credited for this outcome.
     const token = claimedConfig.deviceToken;
 
     let reportError: string | null = null;
@@ -437,7 +395,7 @@ export class BackgroundController {
     if (token) {
       try {
         await this.deps
-          .createApi(claimedConfig.apiBaseUrl, token)
+          .createApi(DEFAULT_API_BASE_URL, token)
           .report(job.targetId, result);
       } catch (error) {
         reportError = errorMessage(error);

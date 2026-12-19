@@ -4,11 +4,14 @@ import { cp, mkdir, rm } from "node:fs/promises";
 await rm("dist", { recursive: true, force: true });
 await mkdir("dist", { recursive: true });
 
+const apiBaseUrl = process.env.GRUPORA_API_URL ?? "http://localhost:8000/api";
+
 const common = {
   bundle: true,
   target: ["chrome120"],
   logLevel: "info",
   sourcemap: false,
+  define: { __GRUPORA_API_BASE_URL__: JSON.stringify(apiBaseUrl) },
 };
 
 const bundles = [
@@ -26,4 +29,4 @@ await cp("ui.html", "dist/ui.html");
 await cp("ui.css", "dist/ui.css");
 await cp("icons", "dist/icons", { recursive: true });
 
-console.log("Extension built into extension/dist/");
+console.log(`Extension built into extension/dist/ (API: ${apiBaseUrl})`);
