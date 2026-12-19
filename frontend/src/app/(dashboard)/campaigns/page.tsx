@@ -44,6 +44,7 @@ import type {
   Post,
   PostPage,
   Settings,
+  TargetStatus,
 } from "@/lib/types";
 
 function ProgressBar({ campaign }: { campaign: CampaignDetail }) {
@@ -98,6 +99,71 @@ type DetailAction = "cancel" | "reschedule";
 type ScheduleMode = "now" | "later";
 const MAX_CAMPAIGN_DESTINATIONS = 100;
 const LAST_GROUP_SELECTION_KEY = "grupora.lastGroupSelection";
+const LIVE_REFRESH_INTERVAL_MS = 10_000;
+const TERMINAL_TARGET_STATUSES: ReadonlySet<TargetStatus> = new Set([
+  "PUBLISHED",
+  "FAILED",
+  "CANCELLED",
+  "REQUIRES_ACTION",
+  "UNKNOWN",
+]);
+
+/**
+ * Re-runs `refresh` on an interval while `active`, pauses while the tab is
+ * hidden, refreshes immediately when the window regains focus and cleans up
+ * its timers and listeners on deactivation or unmount.
+ */
+function useLiveRefresh(active: boolean, intervalMs: number, refresh: () => Promise<void>) {
+  const refreshRef = useRef(refresh);
+  refreshRef.current = refresh;
+  const inFlight = useRef(false);
+
+  useEffect(() => {
+    if (!active) return;
+    let timer: number | null = null;
+
+    const run = () => {
+      if (inFlight.current || document.visibilityState !== "visible") return;
+      inFlight.current = true;
+      void refreshRef.current().finally(() => {
+        inFlight.current = false;
+      });
+    };
+
+    const stop = () => {
+      if (timer !== null) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    };
+
+    const start = () => {
+      if (timer === null && document.visibilityState === "visible") {
+        timer = window.setInterval(run, intervalMs);
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") start();
+      else stop();
+    };
+
+    const onFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      run();
+      start();
+    };
+
+    start();
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    window.addEventListener("focus", onFocus);
+    return () => {
+      stop();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+      window.removeEventListener("focus", onFocus);
+    };
+  }, [active, intervalMs]);
+}
 
 function readLastGroupSelection(): string[] {
   try {
@@ -393,6 +459,34 @@ export default function CampaignsPage() {
       setDetailAction(null);
     }
   }
+
+  const listHasLiveCampaigns = (data?.items ?? []).some(
+    (campaign) => campaign.status === "SCHEDULED" || campaign.status === "RUNNING"
+  );
+  const detailHasLiveTargets =
+    detail !== null &&
+    detail.targets.some((target) => !TERMINAL_TARGET_STATUSES.has(target.status));
+
+  useLiveRefresh(
+    listHasLiveCampaigns && !saving && detailAction === null,
+    LIVE_REFRESH_INTERVAL_MS,
+    () => reload()
+  );
+
+  useLiveRefresh(
+    detailHasLiveTargets && !saving && detailAction === null && detailLoadingId === null,
+    LIVE_REFRESH_INTERVAL_MS,
+    async () => {
+      const campaignId = detail?.id;
+      if (!campaignId) return;
+      try {
+        const fresh = await api<CampaignDetail>(`/campaigns/${campaignId}`);
+        setDetail((current) => (current?.id === fresh.id ? fresh : current));
+      } catch {
+        // A transient refresh failure keeps the last known detail on screen.
+      }
+    }
+  );
 
   const selectedCount = Object.values(selectedGroups).filter(Boolean).length;
   const minScheduledAt = toDateTimeLocalInTimezone(new Date(), timezone);
