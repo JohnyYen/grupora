@@ -179,9 +179,7 @@ class PublishEngine:
             snapshot=campaign.content_snapshot or {},
             attempt_number=attempt_number,
             media_root=str(settings.media_root),
-            extension_assist_enabled=await extension_assist_enabled(
-                self.db, campaign.tenant_id
-            ),
+            extension_assist_enabled=await extension_assist_enabled(self.db, campaign.tenant_id),
         )
         adapter = self.registry.for_request(request)
 

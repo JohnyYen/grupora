@@ -414,9 +414,7 @@ class ExtensionService:
             row.cooldown_until = max(row.cooldown_until or now, checkpoint_cooldown(limits, now))
         else:
             # A normal report must never shorten an active checkpoint pause.
-            row.cooldown_until = max(
-                row.cooldown_until or now, now + next_pacing_delay(limits)
-            )
+            row.cooldown_until = max(row.cooldown_until or now, now + next_pacing_delay(limits))
 
         await self._sync_campaign(target.campaign_id)
         await self._sync_execution(target_id, execution_status, execution_message, now)
@@ -472,7 +470,7 @@ class ExtensionService:
     ) -> None:
         # Conditional update: a report committed concurrently must win and keep
         # its audit row instead of being overwritten as EXPIRED. With
-        # require_expired the update also refuses to clobber a renewed lease.
+        # require_expired the update also refuses to clobber a lease that has not expired yet.
         conditions = [ExtensionClaim.id == claim.id, ExtensionClaim.reported_at.is_(None)]
         if require_expired:
             conditions.append(ExtensionClaim.lease_expires_at < now)
