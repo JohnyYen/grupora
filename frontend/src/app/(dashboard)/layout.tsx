@@ -9,21 +9,15 @@ import { useI18n } from "@/features/i18n/i18n-context";
 import { Button, Spinner } from "@/components/ui";
 import { localizedSystemText, type MessageId } from "@/lib/i18n";
 
-type NavItem =
-  | { href: string; icon: string; label: MessageId }
-  | { href: string; icon: string; text: string };
+type NavItem = { href: string; icon: string; label: MessageId };
 
 const NAV: NavItem[] = [
   { href: "/overview", label: "Overview", icon: "◈" },
   { href: "/groups", label: "Groups", icon: "◎" },
   { href: "/posts", label: "Posts", icon: "✎" },
   { href: "/campaigns", label: "Campaigns", icon: "➤" },
-  { href: "/calendar", label: "Calendar", icon: "▦" },
   { href: "/executions", label: "Executions", icon: "⚙" },
-  { href: "/contacts", text: "Contacts", icon: "☎" },
-  { href: "/appointments", text: "Appointments", icon: "▣" },
-  { href: "/history", label: "History", icon: "◷" },
-  { href: "/settings", label: "Settings", icon: "⚒" },
+  { href: "/contacts", label: "CRM", icon: "☎" },
 ];
 
 const COLLAPSED_KEY = "grupora.sidebar.collapsed";
@@ -165,7 +159,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         <nav className="sidebar-nav" aria-label={t("Main")}>
           {NAV.map((item) => {
             const active = pathname === item.href;
-            const labelText = "label" in item ? t(item.label) : item.text;
+            const labelText = t(item.label);
             return (
               <Link
                 key={item.href}
@@ -192,6 +186,18 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           >
             {user.email}
           </span>
+          <Link
+            href="/settings"
+            className={`nav-link${pathname === "/settings" ? " active" : ""}`}
+            aria-current={pathname === "/settings" ? "page" : undefined}
+            aria-label={t("Settings")}
+            title={t("Settings")}
+          >
+            <span className="nav-icon" aria-hidden>
+              ⚒
+            </span>
+            <span className="nav-label">{t("Settings")}</span>
+          </Link>
           <Button
             variant="ghost"
             small

@@ -125,7 +125,14 @@ export default function OverviewPage() {
           </div>
 
           <div className="grid-2">
-            <Card title="Next executions">
+            <Card
+              title="Next executions"
+              actions={
+                <Link href="/calendar" className="muted" style={{ fontSize: "0.85rem" }}>
+                  {t("Calendar view")}
+                </Link>
+              }
+            >
               {data.upcoming.length === 0 ? (
                 <EmptyState
                   title="Nothing scheduled"

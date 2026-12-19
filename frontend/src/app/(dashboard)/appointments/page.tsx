@@ -18,6 +18,7 @@ import {
   Spinner,
   Textarea,
 } from "@/components/ui";
+import { useI18n } from "@/features/i18n/i18n-context";
 import { api, apiBlob } from "@/lib/api";
 import {
   errorMessage,
@@ -27,6 +28,7 @@ import {
   toDateTimeLocalInTimezone,
 } from "@/lib/format";
 import { useApi } from "@/lib/hooks";
+import { localizedSystemText, type MessageId } from "@/lib/i18n";
 import type {
   Appointment,
   AppointmentPage,
@@ -59,12 +61,20 @@ function emptyForm(): AppointmentForm {
 
 type RowAction = "complete" | "cancel" | "no_show" | "rebook" | "delete";
 
-const ACTION_LABELS: Record<RowAction, string> = {
+const ACTION_LABELS: Record<RowAction, MessageId> = {
   complete: "Complete",
   cancel: "Cancel",
   no_show: "No-show",
   rebook: "Rebook",
   delete: "Delete",
+};
+
+const ACTION_NOTICES: Record<RowAction, MessageId> = {
+  complete: "Appointment completed.",
+  cancel: "Appointment cancelled.",
+  no_show: "Appointment marked as no-show.",
+  rebook: "Appointment rebooked.",
+  delete: "Appointment deleted.",
 };
 
 const ACTION_TARGET: Record<RowAction, AppointmentStatus | null> = {
@@ -76,6 +86,7 @@ const ACTION_TARGET: Record<RowAction, AppointmentStatus | null> = {
 };
 
 export default function AppointmentsPage() {
+  const { locale, t } = useI18n();
   const [search, setSearch] = useState("");
   const deferredSearch = useDeferredValue(search);
   const [statusFilter, setStatusFilter] = useState<"" | AppointmentStatus>("");
@@ -161,7 +172,7 @@ export default function AppointmentsPage() {
       setModalOpen(false);
       setNotice({
         tone: "success",
-        message: editing ? "Appointment updated." : "Appointment scheduled.",
+        message: editing ? t("Appointment updated.") : t("Appointment scheduled."),
       });
       await appointments.reload();
     } catch (err) {
@@ -173,7 +184,7 @@ export default function AppointmentsPage() {
 
   async function act(appointment: Appointment, action: RowAction) {
     if (action === "delete") {
-      if (!window.confirm("Delete this appointment?")) return;
+      if (!window.confirm(t("Delete this appointment?"))) return;
     }
     setBusy({ id: appointment.id, action });
     setNotice(null);
@@ -187,7 +198,7 @@ export default function AppointmentsPage() {
           json: { status: target },
         });
       }
-      setNotice({ tone: "success", message: `Appointment ${ACTION_LABELS[action].toLowerCase()}.` });
+      setNotice({ tone: "success", message: t(ACTION_NOTICES[action]) });
       await appointments.reload();
     } catch (err) {
       setNotice({ tone: "error", message: errorMessage(err) });
@@ -229,8 +240,8 @@ export default function AppointmentsPage() {
   return (
     <div className="stack">
       <PageHeader
-        title="Appointments"
-        subtitle="Meetings booked with your contacts, stored in UTC and shown in their timezone."
+        title={t("Appointments")}
+        subtitle={t("Meetings booked with your contacts, stored in UTC and shown in their timezone.")}
         actions={
           <>
             <Button
@@ -238,24 +249,24 @@ export default function AppointmentsPage() {
               loading={exporting === "csv"}
               onClick={() => download("csv")}
             >
-              Export CSV
+              {t("Export CSV")}
             </Button>
             <Button
               variant="secondary"
               loading={exporting === "json"}
               onClick={() => download("json")}
             >
-              Export JSON
+              {t("Export JSON")}
             </Button>
-            <Button onClick={openCreate}>New appointment</Button>
+            <Button onClick={openCreate}>{t("New appointment")}</Button>
           </>
         }
       />
 
       <div className="toolbar">
         <Input
-          placeholder="Search by contact name or email…"
-          aria-label="Search appointments"
+          placeholder={t("Search by contact name or email…")}
+          aria-label={t("Search appointments")}
           value={search}
           onChange={(event) => {
             setSearch(event.target.value);
@@ -264,17 +275,17 @@ export default function AppointmentsPage() {
           style={{ minWidth: 260 }}
         />
         <Select
-          aria-label="Filter appointments by status"
+          aria-label={t("Filter appointments by status")}
           value={statusFilter}
           onChange={(event) => {
             setStatusFilter(event.target.value as "" | AppointmentStatus);
             setPage(1);
           }}
         >
-          <option value="">All statuses</option>
+          <option value="">{t("All statuses")}</option>
           {STATUSES.map((status) => (
             <option key={status} value={status}>
-              {humanize(status)}
+              {localizedSystemText(locale, humanize(status))}
             </option>
           ))}
         </Select>
@@ -294,12 +305,12 @@ export default function AppointmentsPage() {
 
       <Card busy={appointments.loading && Boolean(data)}>
         {appointments.loading && !data ? (
-          <Spinner label="Loading appointments…" />
+          <Spinner label={t("Loading appointments…")} />
         ) : !data || data.items.length === 0 ? (
           filtersActive ? (
             <EmptyState
-              title="No appointments match your filters"
-              hint="Try a different search or status."
+              title={t("No appointments match your filters")}
+              hint={t("Try a different search or status.")}
               action={
                 <Button
                   variant="secondary"
@@ -309,15 +320,15 @@ export default function AppointmentsPage() {
                     setPage(1);
                   }}
                 >
-                  Clear filters
+                  {t("Clear filters")}
                 </Button>
               }
             />
           ) : (
             <EmptyState
-              title="No appointments yet"
-              hint="Book a meeting with one of your contacts."
-              action={<Button onClick={openCreate}>Schedule an appointment</Button>}
+              title={t("No appointments yet")}
+              hint={t("Book a meeting with one of your contacts.")}
+              action={<Button onClick={openCreate}>{t("Schedule an appointment")}</Button>}
             />
           )
         ) : (
@@ -326,11 +337,11 @@ export default function AppointmentsPage() {
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Contact</th>
-                    <th>Scheduled</th>
-                    <th>Timezone</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: "right" }}>Actions</th>
+                    <th>{t("Contact")}</th>
+                    <th>{t("Scheduled")}</th>
+                    <th>{t("Timezone")}</th>
+                    <th>{t("Status")}</th>
+                    <th style={{ textAlign: "right" }}>{t("Actions")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -349,7 +360,9 @@ export default function AppointmentsPage() {
                             </div>
                           ) : null}
                         </td>
-                        <td>{formatDateTime(appointment.scheduled_at, appointment.timezone)}</td>
+                        <td>
+                          {formatDateTime(appointment.scheduled_at, appointment.timezone, locale)}
+                        </td>
                         <td className="muted">{appointment.timezone}</td>
                         <td>
                           <StatusBadge status={appointment.status} />
@@ -357,7 +370,7 @@ export default function AppointmentsPage() {
                         <td>
                           <div className="row gap" style={{ justifyContent: "flex-end" }}>
                             <Button variant="ghost" small onClick={() => openEdit(appointment)}>
-                              Edit
+                              {t("Edit")}
                             </Button>
                             {rowActions(appointment).map((action) =>
                               action === "delete" ? (
@@ -369,7 +382,7 @@ export default function AppointmentsPage() {
                                   disabled={rowBusy && busy?.action !== action}
                                   onClick={() => act(appointment, action)}
                                 >
-                                  Delete
+                                  {t("Delete")}
                                 </Button>
                               ) : (
                                 <Button
@@ -380,7 +393,7 @@ export default function AppointmentsPage() {
                                   disabled={rowBusy && busy?.action !== action}
                                   onClick={() => act(appointment, action)}
                                 >
-                                  {ACTION_LABELS[action]}
+                                  {t(ACTION_LABELS[action])}
                                 </Button>
                               )
                             )}
@@ -396,7 +409,7 @@ export default function AppointmentsPage() {
               page={data.page}
               pages={data.pages}
               total={data.total}
-              label={data.total === 1 ? "appointment" : "appointments"}
+              label={data.total === 1 ? t("appointment") : t("appointments")}
               onPage={setPage}
             />
           </>
@@ -405,29 +418,29 @@ export default function AppointmentsPage() {
 
       <Modal
         open={modalOpen}
-        title={editing ? "Reschedule appointment" : "New appointment"}
+        title={editing ? t("Reschedule appointment") : t("New appointment")}
         onClose={() => setModalOpen(false)}
         footer={
           <>
             <Button variant="secondary" onClick={() => setModalOpen(false)}>
-              Cancel
+              {t("Cancel")}
             </Button>
             <Button type="submit" form="appointment-form" loading={saving}>
-              {editing ? "Save changes" : "Schedule"}
+              {editing ? t("Save changes") : t("Schedule")}
             </Button>
           </>
         }
       >
         <form id="appointment-form" className="form-grid" onSubmit={onSubmit}>
-          <Field label="Contact">
+          <Field label={t("Contact")}>
             <Select
               required
-              aria-label="Contact"
+              aria-label={t("Contact")}
               value={form.contact_id}
               disabled={Boolean(editing)}
               onChange={(event) => setForm({ ...form, contact_id: event.target.value })}
             >
-              <option value="">Select a contact…</option>
+              <option value="">{t("Select a contact…")}</option>
               {(contacts.data?.items ?? []).map((contact) => (
                 <option key={contact.id} value={contact.id}>
                   {contact.name}
@@ -436,7 +449,7 @@ export default function AppointmentsPage() {
             </Select>
           </Field>
           <div className="form-grid-2">
-            <Field label="Date and time" hint="Local time in the timezone below.">
+            <Field label={t("Date and time")} hint={t("Local time in the timezone below.")}>
               <Input
                 required
                 type="datetime-local"
@@ -444,7 +457,10 @@ export default function AppointmentsPage() {
                 onChange={(event) => setForm({ ...form, scheduled_at: event.target.value })}
               />
             </Field>
-            <Field label="Timezone" hint="IANA name, e.g. America/Argentina/Buenos_Aires">
+            <Field
+              label={t("Timezone")}
+              hint={t("IANA name, e.g. America/Argentina/Buenos_Aires")}
+            >
               <Input
                 required
                 value={form.timezone}
@@ -452,7 +468,7 @@ export default function AppointmentsPage() {
               />
             </Field>
           </div>
-          <Field label="Notes">
+          <Field label={t("Notes")}>
             <Textarea
               style={{ minHeight: 70 }}
               value={form.notes}

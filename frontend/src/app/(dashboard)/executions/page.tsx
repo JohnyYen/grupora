@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 import { AuthedImage } from "@/components/authed-image";
@@ -191,9 +192,14 @@ export default function ExecutionsPage() {
         title="Executions"
         subtitle={t("Per-destination state. Timestamps use {timezone}. Unknown outcomes are never retried automatically.", { timezone: executionTimezone })}
         actions={
-          <Button variant="secondary" loading={loading} onClick={() => void reload()}>
-            Refresh
-          </Button>
+          <>
+            <Link className="btn btn-secondary" href="/history">
+              {t("History")}
+            </Link>
+            <Button variant="secondary" loading={loading} onClick={() => void reload()}>
+              Refresh
+            </Button>
+          </>
         }
       />
 
