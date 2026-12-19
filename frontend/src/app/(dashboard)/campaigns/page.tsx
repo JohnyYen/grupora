@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 import { AuthedImage } from "@/components/authed-image";
 import { StatusBadge } from "@/components/status-badge";
@@ -38,7 +38,10 @@ import type {
   CampaignDetail,
   CampaignPage,
   CampaignStatus,
+  ExtensionDevice,
+  ExtensionSettings,
   GroupPage,
+  Post,
   PostPage,
   Settings,
 } from "@/lib/types";
@@ -92,7 +95,30 @@ interface PageNotice {
 }
 
 type DetailAction = "cancel" | "reschedule";
+type ScheduleMode = "now" | "later";
 const MAX_CAMPAIGN_DESTINATIONS = 100;
+const LAST_GROUP_SELECTION_KEY = "grupora.lastGroupSelection";
+
+function readLastGroupSelection(): string[] {
+  try {
+    const raw = window.localStorage.getItem(LAST_GROUP_SELECTION_KEY);
+    if (!raw) return [];
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLastGroupSelection(ids: string[]) {
+  try {
+    window.localStorage.setItem(LAST_GROUP_SELECTION_KEY, JSON.stringify(ids));
+  } catch {
+    // localStorage can be unavailable (private mode, blocked storage).
+  }
+}
 
 export default function CampaignsPage() {
   const { locale, t } = useI18n();
@@ -118,6 +144,9 @@ export default function CampaignsPage() {
   const [builderStep, setBuilderStep] = useState<"details" | "review">("details");
   const [name, setName] = useState("");
   const [postId, setPostId] = useState("");
+  const [linkedPost, setLinkedPost] = useState<Post | null>(null);
+  const [scheduleMode, setScheduleMode] = useState<ScheduleMode>("later");
+  const [markReady, setMarkReady] = useState(true);
   const [selectedGroups, setSelectedGroups] = useState<Record<string, boolean>>({});
   const [scheduledAt, setScheduledAt] = useState("");
   const [timezone, setTimezone] = useState(
@@ -126,7 +155,9 @@ export default function CampaignsPage() {
   const [groupSearch, setGroupSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [builderError, setBuilderError] = useState<string | null>(null);
+  const [extensionOnline, setExtensionOnline] = useState<boolean | null>(null);
   const [notice, setNotice] = useState<PageNotice | null>(null);
+  const groupSelectionRestored = useRef(false);
 
   const posts = useApi(
     () =>
@@ -167,6 +198,75 @@ export default function CampaignsPage() {
     );
   }, [builderOpen, settings.data]);
 
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const linkedId = params.get("post");
+    if (!linkedId) return;
+    params.delete("post");
+    const query = params.toString();
+    window.history.replaceState(
+      null,
+      "",
+      `${window.location.pathname}${query ? `?${query}` : ""}${window.location.hash}`
+    );
+    setBuilderError(null);
+    setBuilderStep("details");
+    setGroupSearch("");
+    setBuilderOpen(true);
+    setPostId(linkedId);
+    void api<Post>(`/posts/${linkedId}`)
+      .then((post) => {
+        setLinkedPost(post);
+        setName((current) => current || post.title);
+      })
+      .catch((err: unknown) => {
+        setBuilderError(errorMessage(err));
+        setPostId((current) => (current === linkedId ? "" : current));
+      });
+  }, []);
+
+  useEffect(() => {
+    if (!builderOpen) {
+      setExtensionOnline(null);
+      return;
+    }
+    let cancelled = false;
+    void Promise.all([
+      api<ExtensionSettings>("/settings/extension"),
+      api<ExtensionDevice[]>("/extension/devices"),
+    ])
+      .then(([extensionSettings, devices]) => {
+        if (cancelled) return;
+        setExtensionOnline(
+          extensionSettings.enabled &&
+            devices.some((device) => device.online && device.revoked_at === null)
+        );
+      })
+      .catch(() => {
+        if (!cancelled) setExtensionOnline(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [builderOpen]);
+
+  useEffect(() => {
+    if (!builderOpen) {
+      groupSelectionRestored.current = false;
+      return;
+    }
+    if (groupSelectionRestored.current || !groups.data) return;
+    groupSelectionRestored.current = true;
+    const remembered = readLastGroupSelection();
+    if (remembered.length === 0) return;
+    const activeIds = new Set(groups.data.items.map((group) => group.id));
+    setSelectedGroups(
+      Object.fromEntries(
+        remembered.filter((id) => activeIds.has(id)).map((id) => [id, true])
+      )
+    );
+  }, [builderOpen, groups.data]);
+
   const [detail, setDetail] = useState<CampaignDetail | null>(null);
   const [detailLoadingId, setDetailLoadingId] = useState<string | null>(null);
   const [detailAction, setDetailAction] = useState<DetailAction | null>(null);
@@ -189,7 +289,7 @@ export default function CampaignsPage() {
 
   function onReview(event: FormEvent) {
     event.preventDefault();
-    if (!postId || selectedCount === 0 || !scheduledAt || scheduledAt < minScheduledAt) return;
+    if (!canReview) return;
     setBuilderError(null);
     setBuilderStep("review");
   }
@@ -198,24 +298,39 @@ export default function CampaignsPage() {
     setSaving(true);
     setBuilderError(null);
     try {
-      await api<CampaignDetail>("/campaigns", {
+      const groupIds = Object.entries(selectedGroups)
+        .filter(([, checked]) => checked)
+        .map(([id]) => id);
+      if (selectedPost?.status === "DRAFT" && markReady) {
+        await api<Post>(`/posts/${postId}`, { method: "PATCH", json: { status: "READY" } });
+      }
+      const created = await api<CampaignDetail>("/campaigns", {
         method: "POST",
         json: {
           name,
           post_id: postId,
-          group_ids: Object.entries(selectedGroups)
-            .filter(([, checked]) => checked)
-            .map(([id]) => id),
-          scheduled_at: scheduledAt,
+          group_ids: groupIds,
+          scheduled_at:
+            scheduleMode === "now"
+              ? toDateTimeLocalInTimezone(new Date(), timezone)
+              : scheduledAt,
           timezone,
         },
       });
+      saveLastGroupSelection(groupIds);
       setBuilderOpen(false);
       setName("");
       setPostId("");
+      setLinkedPost(null);
       setSelectedGroups({});
+      setMarkReady(true);
+      setScheduleMode("later");
       setBuilderStep("details");
       setNotice({ tone: "success", message: t("Campaign scheduled.") });
+      setDetailError(null);
+      setDetailNotice(null);
+      setDetail(created);
+      setRescheduleAt(toDateTimeLocalInTimezone(new Date(created.scheduled_at), displayTimezone));
       await reload();
     } catch (err) {
       setBuilderError(errorMessage(err));
@@ -281,7 +396,13 @@ export default function CampaignsPage() {
 
   const selectedCount = Object.values(selectedGroups).filter(Boolean).length;
   const minScheduledAt = toDateTimeLocalInTimezone(new Date(), timezone);
-  const selectedPost = posts.data?.items.find((post) => post.id === postId) ?? null;
+  const postOptions = [
+    ...(linkedPost && !(posts.data?.items ?? []).some((post) => post.id === linkedPost.id)
+      ? [linkedPost]
+      : []),
+    ...(posts.data?.items ?? []),
+  ];
+  const selectedPost = postOptions.find((post) => post.id === postId) ?? null;
   const activeGroups = groups.data?.items ?? [];
   const filteredGroups = activeGroups.filter((group) =>
     `${group.name} ${group.url} ${group.target_kind}`.toLowerCase().includes(groupSearch.toLowerCase())
@@ -289,7 +410,12 @@ export default function CampaignsPage() {
   const selectedGroupItems = activeGroups.filter((group) => selectedGroups[group.id]);
   const allVisibleGroupsSelected =
     filteredGroups.length > 0 && filteredGroups.every((group) => selectedGroups[group.id]);
-  const scheduleIsPast = Boolean(scheduledAt && scheduledAt < minScheduledAt);
+  const scheduleIsPast =
+    scheduleMode === "later" && Boolean(scheduledAt && scheduledAt < minScheduledAt);
+  const canReview =
+    Boolean(postId) &&
+    selectedCount > 0 &&
+    (scheduleMode === "now" || (Boolean(scheduledAt) && !scheduleIsPast));
   const cancellable = detail ? detail.progress.pending > 0 : false;
   const reschedulable = detail
     ? detail.progress.total > 0 && detail.progress.pending === detail.progress.total
@@ -457,7 +583,7 @@ export default function CampaignsPage() {
               <Button
                 type="submit"
                 form="campaign-form"
-                disabled={selectedCount === 0 || !postId || scheduleIsPast}
+                disabled={!canReview}
               >
                 Review schedule
               </Button>
@@ -475,18 +601,22 @@ export default function CampaignsPage() {
             <Select
               required
               value={postId}
-              onChange={(event) => setPostId(event.target.value)}
+              onChange={(event) => {
+                setPostId(event.target.value);
+                setMarkReady(true);
+              }}
             >
           <option value="">{t("Select a post…")}</option>
-              {(posts.data?.items ?? []).map((post) => (
+              {postOptions.map((post) => (
                 <option key={post.id} value={post.id}>
                   {post.title} · {localizedSystemText(locale, post.content_type.replaceAll("_", " ").toLowerCase())}
+                  {post.status === "DRAFT" ? ` · ${t("Draft")}` : ""}
                 </option>
               ))}
             </Select>
             {posts.loading && !posts.data ? <Spinner label="Loading posts…" /> : null}
             {posts.error ? <ErrorBox message={posts.error} /> : null}
-            {posts.data && posts.data.items.length === 0 ? (
+            {posts.data && posts.data.items.length === 0 && !linkedPost ? (
               <EmptyState
                 title="No ready posts"
                 hint="Create a post, then change its status to Ready before scheduling."
@@ -499,19 +629,56 @@ export default function CampaignsPage() {
             ) : null}
           </Field>
 
-          <div className="form-grid-2">
-            <Field
-              label="Date and time"
-              hint={`Choose a future time in ${timezone}.`}
-            >
-              <Input
-                type="datetime-local"
-                required
-                min={minScheduledAt}
-                value={scheduledAt}
-                onChange={(event) => setScheduledAt(event.target.value)}
+          {selectedPost?.status === "DRAFT" ? (
+            <label className="checkbox-row">
+              <input
+                type="checkbox"
+                checked={markReady}
+                onChange={(event) => setMarkReady(event.target.checked)}
               />
-            </Field>
+              <span>{t("Mark this post as Ready when scheduling")}</span>
+            </label>
+          ) : null}
+
+          <div className="field">
+            <span className="field-label">{t("Schedule")}</span>
+            <div className="row gap wrap" role="group" aria-label={t("Schedule")}>
+              <Button
+                type="button"
+                small
+                variant={scheduleMode === "later" ? "primary" : "secondary"}
+                aria-pressed={scheduleMode === "later"}
+                onClick={() => setScheduleMode("later")}
+              >
+                {t("Schedule for later")}
+              </Button>
+              <Button
+                type="button"
+                small
+                variant={scheduleMode === "now" ? "primary" : "secondary"}
+                aria-pressed={scheduleMode === "now"}
+                onClick={() => setScheduleMode("now")}
+              >
+                {t("Publish now")}
+              </Button>
+            </div>
+          </div>
+
+          <div className="form-grid-2">
+            {scheduleMode === "later" ? (
+              <Field
+                label="Date and time"
+                hint={`Choose a future time in ${timezone}.`}
+              >
+                <Input
+                  type="datetime-local"
+                  required
+                  min={minScheduledAt}
+                  value={scheduledAt}
+                  onChange={(event) => setScheduledAt(event.target.value)}
+                />
+              </Field>
+            ) : null}
             <Field label="Timezone" hint="Matches the timezone saved in Settings.">
               <Input
                 required
@@ -520,6 +687,14 @@ export default function CampaignsPage() {
               />
             </Field>
           </div>
+
+          {extensionOnline !== null ? (
+            <Notice tone={extensionOnline ? "success" : "info"}>
+              {extensionOnline
+                ? t("The extension is connected: group destinations will be published automatically.")
+                : t("The extension is offline: group destinations wait until Chrome is open.")}
+            </Notice>
+          ) : null}
 
           <Field label={`${t("Destination groups")} (${t("{count} selected", { count: new Intl.NumberFormat(locale).format(selectedCount) })})`}>
             {groups.loading && !groups.data ? (
@@ -627,7 +802,11 @@ export default function CampaignsPage() {
               </div>
               <div>
                 <div className="field-label">{t("Scheduled")}</div>
-                <strong>{scheduledAt.replace("T", " ")} · {timezone}</strong>
+                <strong>
+                  {scheduleMode === "now"
+                    ? t("Scheduled for now")
+                    : `${scheduledAt.replace("T", " ")} · ${timezone}`}
+                </strong>
               </div>
             </div>
             <Field label={`${t("Approved post")}${selectedPost ? ` · ${selectedPost.title}` : ""}`}>
