@@ -5,8 +5,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+DEFAULT_SECRET_KEY = "dev-secret-change-me-in-production-please-0123456789"
+MIN_SECRET_KEY_LENGTH = 32
 
 
 class Settings(BaseSettings):
@@ -25,7 +28,7 @@ class Settings(BaseSettings):
 
     database_url: str = "postgresql+asyncpg://grupora:grupora@localhost:5432/grupora"
 
-    secret_key: str = "dev-secret-change-me-in-production-please-0123456789"
+    secret_key: str = DEFAULT_SECRET_KEY
     access_token_expire_minutes: int = 60 * 24 * 7
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
 
@@ -74,6 +77,35 @@ class Settings(BaseSettings):
                 return json.loads(text)
             return [item.strip() for item in text.split(",") if item.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _refuse_insecure_secrets(self) -> Settings:
+        """Refuse placeholder credentials in production or SaaS deployments."""
+        if self.environment != "production" and not self.is_saas:
+            return self
+
+        secret_key = self.secret_key.strip()
+        if (
+            not secret_key
+            or secret_key == DEFAULT_SECRET_KEY
+            or len(secret_key) < MIN_SECRET_KEY_LENGTH
+        ):
+            raise ValueError(
+                "GRUPORA_SECRET_KEY must be a unique, non-default secret of at least "
+                f"{MIN_SECRET_KEY_LENGTH} characters in production or SaaS deployments; "
+                "generate one with: openssl rand -hex 32"
+            )
+
+        if self.billing_provider == "stripe" and (
+            not self.billing_webhook_secret.strip()
+            or self.billing_webhook_secret.startswith("whsec_dev")
+        ):
+            raise ValueError(
+                "GRUPORA_BILLING_WEBHOOK_SECRET must be a real Stripe webhook secret "
+                "when GRUPORA_BILLING_PROVIDER=stripe in production or SaaS deployments"
+            )
+
+        return self
 
 
 @lru_cache
