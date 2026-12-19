@@ -33,7 +33,7 @@ test("urlMatchesGroup compares the group segment regardless of host or sub-path"
   assert.equal(urlMatchesGroup("https://www.facebook.com/groups/987654321/", GROUP_URL), false);
   assert.equal(urlMatchesGroup("https://www.facebook.com/groups/my-slug/", "https://facebook.com/groups/my-slug"), true);
   assert.equal(urlMatchesGroup("not a url", GROUP_URL), false);
-  assert.equal(urlMatchesGroup(GROUP_URL, ""), true);
+  assert.equal(urlMatchesGroup(GROUP_URL, ""), false);
 });
 
 test("publishes a text post with media through the fake group page", async () => {

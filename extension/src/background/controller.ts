@@ -333,7 +333,8 @@ export class BackgroundController {
 
     if (runtime.activeJob) {
       // A previous worker died mid-job. The job may already be published, so it is
-      // never retried automatically; hand it to a human once the lease is at risk.
+      // never retried automatically; the report below is best-effort once the
+      // lease has expired (the server usually swept it to UNKNOWN already).
       if (now - runtime.activeJob.startedAt >= LEASE_MS) {
         const targetId = runtime.activeJob.targetId;
         await this.deps.saveRuntime({

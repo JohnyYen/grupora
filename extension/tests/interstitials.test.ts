@@ -8,6 +8,16 @@ test("a normal group page has no interstitial, even when feed copy mentions retr
   assert.equal(detectInterstitial(document), null);
 });
 
+test("ignores checkpoint wording inside the composer text", () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const dialog = document.getElementById("composer-dialog");
+  if (dialog) dialog.hidden = false;
+  const editor = document.querySelector('[contenteditable="true"]');
+  assert.ok(editor);
+  editor.textContent = "How to spot a captcha and a security check";
+  assert.equal(detectInterstitial(document), null);
+});
+
 test("detects a checkpoint page by URL", () => {
   const { document } = loadFixture(
     "checkpoint-page.html",

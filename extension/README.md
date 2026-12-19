@@ -60,7 +60,7 @@ extension uses that live session; it never sees your password.
 - For each job it opens the group in a background tab, asks the content script to
   fill the composer (text, then media through the file input with a
   `DataTransfer`), submits, and classifies the result as `published`, `failed` or
-  `requires_action`.
+  `requires_action` or `timeout` (timeout maps to UNKNOWN and is never retried).
 - Caps, randomized delays and cooldowns are tracked locally as well; the backend
   remains authoritative.
 - A per-job timeout (3 min) is shorter than the 15-minute claim lease. A job

@@ -1,3 +1,4 @@
+import { findEditor } from "./composer.ts";
 import { normalizeText } from "./selectors.ts";
 
 /**
@@ -130,10 +131,14 @@ export function detectInterstitial(doc: Document, locationHref?: string): Inters
   }
 
   const bodyText = normalizeText(doc.body?.textContent ?? "");
+  // Never scan the composer: the post text we just typed is not a checkpoint
+  // signal (outcome.ts excludes it for the same reason).
+  const editorText = normalizeText(findEditor(doc)?.textContent ?? "");
+  const pageText = editorText ? bodyText.replace(editorText, " ") : bodyText;
   const containerText = normalizeText(collectContainerText(doc));
 
   for (const pattern of PATTERNS) {
-    const haystack = pattern.strong ? bodyText : containerText;
+    const haystack = pattern.strong ? pageText : containerText;
     for (const phrase of pattern.phrases) {
       if (haystack.includes(normalizeText(phrase))) {
         return { kind: pattern.kind, reason: pattern.reason };

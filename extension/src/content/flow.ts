@@ -52,7 +52,9 @@ function groupKeyFromUrl(rawUrl: string): string | null {
 
 export function urlMatchesGroup(currentHref: string, groupUrl: string): boolean {
   const expected = groupKeyFromUrl(groupUrl);
-  if (!expected) return true;
+  // Fail closed: a snapshot without a group key must never let the job run on
+  // whatever group tab happens to be open.
+  if (!expected) return false;
   const current = groupKeyFromUrl(currentHref);
   return current !== null && current === expected;
 }
