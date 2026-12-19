@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { AuthedImage } from "@/components/authed-image";
 import { StatusBadge } from "@/components/status-badge";
@@ -52,20 +52,77 @@ const STATUSES: TargetStatus[] = [
   "PENDING",
 ];
 
+/**
+ * "Attention" is a pseudo-filter: the server only accepts one status at a
+ * time, so the page merges UNKNOWN and REQUIRES_ACTION itself.
+ */
+type StatusFilter = "" | "ATTENTION" | TargetStatus;
+
+interface ResolutionRequest {
+  target: TargetDetail;
+  outcome: "PUBLISHED" | "FAILED";
+  note: string;
+  fromPackage: boolean;
+}
+
+const PAGE_SIZE = 20;
+const POLL_INTERVAL_MS = 10_000;
+const ATTENTION_STATUSES: TargetStatus[] = ["UNKNOWN", "REQUIRES_ACTION"];
+// Mirrors the backend lifecycle rules (campaigns/domain.py).
+const RETRYABLE_STATUSES = new Set<TargetStatus>(["FAILED"]);
+const CANCELLABLE_STATUSES = new Set<TargetStatus>(["PENDING", "SCHEDULED"]);
+const RESOLVABLE_STATUSES = new Set<TargetStatus>(["UNKNOWN", "REQUIRES_ACTION"]);
+const NON_TERMINAL_STATUSES = new Set<TargetStatus>(["PENDING", "SCHEDULED", "PROCESSING"]);
+
+async function fetchAllTargetsForStatus(status: TargetStatus): Promise<TargetDetail[]> {
+  const items: TargetDetail[] = [];
+  let currentPage = 1;
+  let pages = 1;
+  do {
+    const response = await api<TargetListPage>(
+      `/executions/targets?page=${currentPage}&page_size=100&status=${status}`
+    );
+    items.push(...response.items);
+    pages = response.pages;
+    currentPage += 1;
+  } while (currentPage <= pages);
+  return items;
+}
+
+async function loadAttentionPage(page: number): Promise<TargetListPage> {
+  const groups = await Promise.all(ATTENTION_STATUSES.map(fetchAllTargetsForStatus));
+  // A target can move between the two statuses between requests; keep one row per id.
+  const items = Array.from(
+    new Map(groups.flat().map((target) => [target.id, target])).values()
+  ).sort((a, b) =>
+    a.scheduled_at === b.scheduled_at ? 0 : a.scheduled_at < b.scheduled_at ? 1 : -1
+  );
+  const total = items.length;
+  const pages = total ? Math.ceil(total / PAGE_SIZE) : 0;
+  const current = Math.min(page, Math.max(pages, 1));
+  return {
+    items: items.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE),
+    total,
+    page: current,
+    page_size: PAGE_SIZE,
+    pages,
+  };
+}
+
 export default function ExecutionsPage() {
   const { locale, t } = useI18n();
-  const [statusFilter, setStatusFilter] = useState<"" | TargetStatus>("");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("ATTENTION");
   const [page, setPage] = useState(1);
 
-  const { data, error, loading, reload } = useApi(
-    () =>
-      api<TargetListPage>(
-        `/executions/targets?page=${page}&page_size=20${
-          statusFilter ? `&status=${statusFilter}` : ""
-        }`
-      ),
-    [statusFilter, page]
-  );
+  const loadTargets = useCallback(async (): Promise<TargetListPage> => {
+    if (statusFilter === "ATTENTION") return loadAttentionPage(page);
+    const status = statusFilter ? `&status=${statusFilter}` : "";
+    return api<TargetListPage>(
+      `/executions/targets?page=${page}&page_size=${PAGE_SIZE}${status}`
+    );
+  }, [statusFilter, page]);
+
+  const { data, error, loading, reload, setData } = useApi(loadTargets, [loadTargets]);
   const settings = useApi(() => api<Settings>("/settings"), []);
   const executionTimezone = settings.data?.timezone ?? "UTC";
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
@@ -73,11 +130,6 @@ export default function ExecutionsPage() {
   useEffect(() => {
     if (data) setLastUpdated(new Date());
   }, [data]);
-
-  useEffect(() => {
-    const timer = window.setInterval(() => void reload(), 30_000);
-    return () => window.clearInterval(timer);
-  }, [reload]);
 
   const [busyId, setBusyId] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<{
@@ -89,14 +141,69 @@ export default function ExecutionsPage() {
   const [packageTarget, setPackageTarget] = useState<TargetDetail | null>(null);
   const [packageError, setPackageError] = useState<string | null>(null);
   const [resolveNote, setResolveNote] = useState("");
-  const [confirmOutcome, setConfirmOutcome] = useState<"PUBLISHED" | "FAILED" | null>(null);
+  const [resolution, setResolution] = useState<ResolutionRequest | null>(null);
+  const [resolutionError, setResolutionError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
   const [detailsTarget, setDetailsTarget] = useState<TargetDetail | null>(null);
   const [attempts, setAttempts] = useState<Execution[] | null>(null);
   const [attemptsError, setAttemptsError] = useState<string | null>(null);
 
+  // Live refresh: poll ~10s while the tab is visible and the view still has
+  // non-terminal targets, and refresh on focus. Ref-based guards keep the
+  // interval stable and stop a poll from racing a user action.
+  const dataRef = useRef<TargetListPage | null>(null);
+  dataRef.current = data;
+  const loaderRef = useRef(loadTargets);
+  loaderRef.current = loadTargets;
+  const busyRef = useRef(false);
+  busyRef.current = busyId !== null;
+  const actionEpoch = useRef(0);
+
+  const refreshSilently = useCallback(async () => {
+    const epoch = actionEpoch.current;
+    const loader = loaderRef.current;
+    try {
+      const next = await loader();
+      if (epoch === actionEpoch.current && loader === loaderRef.current && !busyRef.current) {
+        setData(next);
+      }
+    } catch {
+      // A background refresh keeps the last good view; explicit refreshes surface errors.
+    }
+  }, [setData]);
+
+  useEffect(() => {
+    const poll = () => {
+      if (document.visibilityState !== "visible" || busyRef.current) return;
+      const items = dataRef.current?.items ?? [];
+      if (!items.some((target) => NON_TERMINAL_STATUSES.has(target.status))) return;
+      void refreshSilently();
+    };
+    const refreshNow = () => {
+      if (busyRef.current) return;
+      void refreshSilently();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshNow();
+    };
+    const timer = window.setInterval(poll, POLL_INTERVAL_MS);
+    window.addEventListener("focus", refreshNow);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refreshNow);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [refreshSilently]);
+
+  function manualRefresh() {
+    actionEpoch.current += 1;
+    void reload();
+  }
+
   async function act(target: TargetDetail, action: "retry" | "cancel") {
+    actionEpoch.current += 1;
     setBusyId(target.id);
     setActionNotice(null);
     try {
@@ -126,31 +233,39 @@ export default function ExecutionsPage() {
     }
   }
 
-  async function resolve(outcome: "PUBLISHED" | "FAILED") {
-    if (!packageTarget) return;
-    setConfirmOutcome(outcome);
+  function requestResolution(
+    target: TargetDetail,
+    outcome: "PUBLISHED" | "FAILED",
+    note = "",
+    fromPackage = false
+  ) {
+    setResolutionError(null);
+    setResolution({ target, outcome, note, fromPackage });
   }
 
   async function commitResolution() {
-    if (!packageTarget || !confirmOutcome) return;
-    const outcome = confirmOutcome;
-    setBusyId(packageTarget.id);
-    setPackageError(null);
+    if (!resolution) return;
+    const { target, outcome, note, fromPackage } = resolution;
+    actionEpoch.current += 1;
+    setBusyId(target.id);
+    setResolutionError(null);
     try {
-      await api(`/executions/targets/${packageTarget.id}/resolve`, {
+      await api(`/executions/targets/${target.id}/resolve`, {
         method: "POST",
-        json: { outcome, note: resolveNote || null },
+        json: { outcome, note: note || null },
       });
-      setPackageTarget(null);
-      setPackageData(null);
-      setConfirmOutcome(null);
+      if (fromPackage) {
+        setPackageTarget(null);
+        setPackageData(null);
+      }
+      setResolution(null);
       setActionNotice({
         tone: "success",
         message: t(outcome === "PUBLISHED" ? "Target marked published." : "Target marked failed."),
       });
       await reload();
     } catch (err) {
-      setPackageError(errorMessage(err));
+      setResolutionError(errorMessage(err));
     } finally {
       setBusyId(null);
     }
@@ -159,7 +274,7 @@ export default function ExecutionsPage() {
   function closePackage() {
     setPackageTarget(null);
     setPackageData(null);
-    setConfirmOutcome(null);
+    setResolution((current) => (current?.fromPackage ? null : current));
   }
 
   async function openDetails(target: TargetDetail) {
@@ -196,8 +311,8 @@ export default function ExecutionsPage() {
             <Link className="btn btn-secondary" href="/history">
               {t("History")}
             </Link>
-            <Button variant="secondary" loading={loading} onClick={() => void reload()}>
-              Refresh
+            <Button variant="secondary" loading={loading} onClick={manualRefresh}>
+              {t("Refresh")}
             </Button>
           </>
         }
@@ -206,26 +321,32 @@ export default function ExecutionsPage() {
       <div className="toolbar">
         <label className="field" style={{ minWidth: 220 }}>
           <span className="field-label">{t("Filter executions by status")}</span>
-        <Select
-          aria-label={t("Filter executions by status")}
-          value={statusFilter}
-          onChange={(event) => {
-            setStatusFilter(event.target.value as "" | TargetStatus);
-            setPage(1);
-          }}
-        >
-          <option value="">{t("All statuses")}</option>
-          {STATUSES.map((status) => (
-            <option key={status} value={status}>
-              {localizedSystemText(locale, humanize(status))}
-            </option>
-          ))}
-        </Select>
+          <Select
+            aria-label={t("Filter executions by status")}
+            value={statusFilter}
+            onChange={(event) => {
+              setStatusFilter(event.target.value as StatusFilter);
+              setPage(1);
+            }}
+          >
+            <option value="ATTENTION">{t("Attention")}</option>
+            <option value="">{t("All statuses")}</option>
+            {STATUSES.map((status) => (
+              <option key={status} value={status}>
+                {localizedSystemText(locale, humanize(status))}
+              </option>
+            ))}
+          </Select>
         </label>
+        {statusFilter === "ATTENTION" ? (
+          <span className="muted" style={{ fontSize: "0.82rem" }}>
+            {t("Needs attention")} · {t("unknown or requires action")}
+          </span>
+        ) : null}
         <span className="muted" style={{ fontSize: "0.82rem" }}>
           {lastUpdated
-            ? t("Last updated {datetime} · refreshes every 30 seconds", { datetime: formatDateTime(lastUpdated.toISOString(), executionTimezone, locale) })
-            : t("Refreshing every 30 seconds")}
+            ? `Last updated ${formatDateTime(lastUpdated.toISOString(), executionTimezone, locale)} · live refresh every 10 seconds while visible`
+            : "Live refresh every 10 seconds while visible"}
         </span>
       </div>
 
@@ -243,7 +364,17 @@ export default function ExecutionsPage() {
         {loading && !data ? (
           <Spinner label="Loading executions…" />
         ) : !data || data.items.length === 0 ? (
-          statusFilter ? (
+          statusFilter === "ATTENTION" ? (
+            <EmptyState
+              title="Nothing needs attention"
+              hint="Unknown or requires-action targets appear here."
+              action={
+                <Button variant="secondary" onClick={() => setStatusFilter("")}>
+                  {t("All statuses")}
+                </Button>
+              }
+            />
+          ) : statusFilter ? (
             <EmptyState
               title="No targets with this status"
               hint="Try a different filter."
@@ -301,29 +432,50 @@ export default function ExecutionsPage() {
                           className="row gap wrap"
                           style={{ justifyContent: "flex-end" }}
                         >
-                          {target.status === "FAILED" && (
+                          {RETRYABLE_STATUSES.has(target.status) && (
                             <Button
                               variant="secondary"
                               small
                               loading={busyId === target.id}
+                              disabled={busyId !== null}
                               onClick={() => act(target, "retry")}
                             >
-                              Retry
+                              {t("Retry")}
                             </Button>
                           )}
-                          {(target.status === "SCHEDULED" ||
-                            target.status === "PENDING") && (
+                          {CANCELLABLE_STATUSES.has(target.status) && (
                             <Button
                               variant="secondary"
                               small
                               loading={busyId === target.id}
+                              disabled={busyId !== null}
                               onClick={() => act(target, "cancel")}
                             >
-                              Cancel
+                              {t("Cancel")}
                             </Button>
                           )}
+                          {RESOLVABLE_STATUSES.has(target.status) && (
+                            <>
+                              <Button
+                                variant="secondary"
+                                small
+                                disabled={busyId !== null}
+                                onClick={() => requestResolution(target, "PUBLISHED")}
+                              >
+                                {t("Mark published")}
+                              </Button>
+                              <Button
+                                variant="danger"
+                                small
+                                disabled={busyId !== null}
+                                onClick={() => requestResolution(target, "FAILED")}
+                              >
+                                {t("Mark failed")}
+                              </Button>
+                            </>
+                          )}
                           <Button variant="ghost" small onClick={() => openPackage(target)}>
-                            Package
+                            {t("Package")}
                           </Button>
                           <Button variant="ghost" small onClick={() => openDetails(target)}>
                             Details
@@ -365,16 +517,16 @@ export default function ExecutionsPage() {
                   variant="danger"
                   loading={busyId === packageTarget.id}
                   disabled={!packageData}
-                  onClick={() => resolve("FAILED")}
+                  onClick={() => requestResolution(packageTarget, "FAILED", resolveNote, true)}
                 >
-                  Mark failed
+                  {t("Mark failed")}
                 </Button>
                 <Button
                   loading={busyId === packageTarget.id}
                   disabled={!packageData}
-                  onClick={() => resolve("PUBLISHED")}
+                  onClick={() => requestResolution(packageTarget, "PUBLISHED", resolveNote, true)}
                 >
-                  Mark published
+                  {t("Mark published")}
                 </Button>
               </>
             ) : null}
@@ -573,30 +725,34 @@ export default function ExecutionsPage() {
       </Modal>
 
       <Modal
-        open={confirmOutcome !== null}
-        title={t(confirmOutcome === "PUBLISHED" ? "Confirm published outcome" : "Confirm failed outcome")}
-        onClose={() => setConfirmOutcome(null)}
+        open={resolution !== null}
+        title={t(
+          resolution?.outcome === "PUBLISHED"
+            ? "Confirm published outcome"
+            : "Confirm failed outcome"
+        )}
+        onClose={() => setResolution(null)}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setConfirmOutcome(null)}>
-              Go back
+            <Button variant="secondary" onClick={() => setResolution(null)}>
+              {t("Go back")}
             </Button>
             <Button
-              variant={confirmOutcome === "FAILED" ? "danger" : "primary"}
-              loading={busyId === packageTarget?.id}
+              variant={resolution?.outcome === "FAILED" ? "danger" : "primary"}
+              loading={busyId !== null && busyId === resolution?.target.id}
               onClick={commitResolution}
             >
-              {t(confirmOutcome === "PUBLISHED" ? "Confirm published" : "Confirm failed")}
+              {t(resolution?.outcome === "PUBLISHED" ? "Confirm published" : "Confirm failed")}
             </Button>
           </>
         }
       >
-        {packageError ? <ErrorBox message={packageError} /> : null}
-        {packageTarget?.status === "UNKNOWN" ? (
-          confirmOutcome === "PUBLISHED" ? (
-                    <p>{t("Confirm that you found this post on the destination and are recording it as published.")}</p>
+        {resolutionError ? <ErrorBox message={resolutionError} /> : null}
+        {resolution?.target.status === "UNKNOWN" ? (
+          resolution.outcome === "PUBLISHED" ? (
+            <p>{t("Confirm that you found this post on the destination and are recording it as published.")}</p>
           ) : (
-                    <p>{t("Confirm that you checked the destination and the post is absent. Marking it failed makes retry possible.")}</p>
+            <p>{t("Confirm that you checked the destination and the post is absent. Marking it failed makes retry possible.")}</p>
           )
         ) : (
           <p>{t("Confirm this is the outcome you want to record for the destination.")}</p>
