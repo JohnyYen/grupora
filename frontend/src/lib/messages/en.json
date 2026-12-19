@@ -483,5 +483,15 @@
   "I understand, enable": "I understand, enable",
   "Revoke device": "Revoke device",
   "Revoke \"{name}\"? The extension on that browser stops publishing until it is paired again.": "Revoke \"{name}\"? The extension on that browser stops publishing until it is paired again.",
-  "Device revoked.": "Device revoked."
+  "Device revoked.": "Device revoked.",
+  "Use browser timezone": "Use browser timezone",
+  "Advanced": "Advanced",
+  "Invalid timezone: use an IANA name such as America/Argentina/Buenos_Aires.": "Invalid timezone: use an IANA name such as America/Argentina/Buenos_Aires.",
+  "Schedule": "Schedule",
+  "Publish now": "Publish now",
+  "Schedule for later": "Schedule for later",
+  "The extension is connected: group destinations will be published automatically.": "The extension is connected: group destinations will be published automatically.",
+  "The extension is offline: group destinations wait until Chrome is open.": "The extension is offline: group destinations wait until Chrome is open.",
+  "Mark this post as Ready when scheduling": "Mark this post as Ready when scheduling",
+  "Scheduled for now": "Scheduled for now"
 }

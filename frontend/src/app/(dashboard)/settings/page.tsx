@@ -18,7 +18,7 @@ import {
   Spinner,
 } from "@/components/ui";
 import { api } from "@/lib/api";
-import { errorMessage, formatBytes, formatDateTime, humanize } from "@/lib/format";
+import { errorMessage, formatDateTime, humanize } from "@/lib/format";
 import { useI18n } from "@/features/i18n/i18n-context";
 import { localizedSystemText, type Locale } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
@@ -801,9 +801,6 @@ export default function SettingsPage() {
   const [timezone, setTimezone] = useState("UTC");
   const [maxAttempts, setMaxAttempts] = useState(3);
   const [backoff, setBackoff] = useState(60);
-  const [interval, setIntervalSeconds] = useState(15);
-  const [notifications, setNotifications] = useState<Record<string, boolean>>({});
-  const [adapterParams, setAdapterParams] = useState<Record<string, boolean>>({});
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -820,13 +817,28 @@ export default function SettingsPage() {
     setTimezone(data.timezone);
     setMaxAttempts(data.max_attempts);
     setBackoff(data.retry_backoff_seconds);
-    setIntervalSeconds(data.scheduler_interval_seconds);
-    setNotifications(data.notifications);
-    setAdapterParams(data.adapter_params);
   }, [data, locale]);
+
+  const browserTimezone =
+    typeof Intl !== "undefined" ? Intl.DateTimeFormat().resolvedOptions().timeZone : "UTC";
+  const timezoneOptions: string[] =
+    typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+
+  function isValidTimezone(value: string): boolean {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: value });
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   async function onSave(event: FormEvent) {
     event.preventDefault();
+    if (!isValidTimezone(timezone)) {
+      setSaveError(t("Invalid timezone: use an IANA name such as America/Argentina/Buenos_Aires."));
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     setSaved(false);
@@ -838,9 +850,6 @@ export default function SettingsPage() {
           timezone,
           max_attempts: maxAttempts,
           retry_backoff_seconds: backoff,
-          scheduler_interval_seconds: interval,
-          notifications,
-          adapter_params: adapterParams,
         },
       });
       setSaved(true);
@@ -882,98 +891,64 @@ export default function SettingsPage() {
                 </Select>
               </Field>
               <Field label="Timezone" hint="IANA name, e.g. America/Argentina/Buenos_Aires">
-                <Input value={timezone} onChange={(event) => setTimezone(event.target.value)} />
-              </Field>
-              <Field label="Scheduler interval (seconds)" hint="How often the queue is checked.">
-                <Input
-                  type="number"
-                  min={5}
-                  max={3600}
-                  value={interval}
-                  onChange={(event) => setIntervalSeconds(Number(event.target.value))}
-                />
-              </Field>
-              <Field label="Max attempts per target" hint="Automatic retries stop at this limit.">
-                <Input
-                  type="number"
-                  min={1}
-                  max={10}
-                  value={maxAttempts}
-                  onChange={(event) => setMaxAttempts(Number(event.target.value))}
-                />
-              </Field>
-              <Field label="Retry backoff (seconds)" hint="Multiplied by the attempt number.">
-                <Input
-                  type="number"
-                  min={0}
-                  max={86400}
-                  value={backoff}
-                  onChange={(event) => setBackoff(Number(event.target.value))}
-                />
+                <div className="row gap wrap">
+                  <Input
+                    list="timezone-options"
+                    value={timezone}
+                    onChange={(event) => setTimezone(event.target.value)}
+                    style={{ flex: "1 1 220px" }}
+                  />
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    small
+                    onClick={() => setTimezone(browserTimezone)}
+                  >
+                    {t("Use browser timezone")}
+                  </Button>
+                  <datalist id="timezone-options">
+                    {timezoneOptions.map((zone) => (
+                      <option key={zone} value={zone} />
+                    ))}
+                  </datalist>
+                </div>
               </Field>
             </div>
 
-            <div className="form-grid-2">
-              <Field label="Notifications">
-                {Object.keys(notifications).length === 0 ? (
-                  <span className="muted">{t("No notification options available.")}</span>
-                ) : (
-                  <div className="checkbox-list">
-                    {Object.entries(notifications).map(([key, value]) => (
-                      <label key={key} className="checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={value}
-                          onChange={(event) =>
-                            setNotifications({ ...notifications, [key]: event.target.checked })
-                          }
-                        />
-                    {localizedSystemText(locale, key.replaceAll("_", " "))}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </Field>
-              <Field label="Adapters">
-                {Object.keys(adapterParams).length === 0 ? (
-                  <span className="muted">{t("No adapter options available.")}</span>
-                ) : (
-                  <div className="checkbox-list">
-                    {Object.entries(adapterParams).map(([key, value]) => (
-                      <label key={key} className="checkbox-row">
-                        <input
-                          type="checkbox"
-                          checked={value}
-                          onChange={(event) =>
-                            setAdapterParams({ ...adapterParams, [key]: event.target.checked })
-                          }
-                        />
-                    {localizedSystemText(locale, key.replaceAll("_", " "))}
-                      </label>
-                    ))}
-                  </div>
-                )}
-              </Field>
-            </div>
+            <details>
+              <summary>{t("Advanced")}</summary>
+              <div className="form-grid-2" style={{ marginTop: 12 }}>
+                <Field label="Max attempts per target" hint="Automatic retries stop at this limit.">
+                  <Input
+                    type="number"
+                    min={1}
+                    max={10}
+                    value={maxAttempts}
+                    onChange={(event) => setMaxAttempts(Number(event.target.value))}
+                  />
+                </Field>
+                <Field label="Retry backoff (seconds)" hint="Multiplied by the attempt number.">
+                  <Input
+                    type="number"
+                    min={0}
+                    max={86400}
+                    value={backoff}
+                    onChange={(event) => setBackoff(Number(event.target.value))}
+                  />
+                </Field>
+              </div>
+            </details>
 
-            <div className="form-grid-2">
-              <div>
-                <div className="field-label">{t("Storage")}</div>
-                <span className="muted">
-                  {data.storage.media_root} · {t("max {size} per file", { size: formatBytes(data.storage.max_bytes, locale) })}
-                </span>
-              </div>
-              <div>
-                <div className="field-label">{t("Scheduler")}</div>
-                <span className="muted">
-                  {t(data.scheduler.running ? "running" : "stopped")} · {t("every {seconds}s · adapters: {adapters}", {
-                    seconds: new Intl.NumberFormat(locale).format(data.scheduler.interval_seconds),
-                    adapters: data.adapters
-                      .map((adapter) => localizedSystemText(locale, adapter))
-                      .join(", "),
-                  })}
-                </span>
-              </div>
+            <div>
+              <div className="field-label">{t("Scheduler")}</div>
+              <span className="muted">
+                {t(data.scheduler.running ? "running" : "stopped")} · {t("every {seconds}s · adapters: {adapters}", {
+                  seconds: new Intl.NumberFormat(locale).format(data.scheduler.interval_seconds),
+                  adapters: data.adapters
+                    .map((adapter) => localizedSystemText(locale, adapter))
+                    .join(", "),
+                })}
+              </span>
             </div>
 
             {saveError ? <ErrorBox message={saveError} /> : null}

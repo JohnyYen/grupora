@@ -483,5 +483,15 @@
   "I understand, enable": "Entiendo, habilitar",
   "Revoke device": "Revocar dispositivo",
   "Revoke \"{name}\"? The extension on that browser stops publishing until it is paired again.": "¿Revocar \"{name}\"? La extensión en ese navegador dejará de publicar hasta que se empareje de nuevo.",
-  "Device revoked.": "Dispositivo revocado."
+  "Device revoked.": "Dispositivo revocado.",
+  "Use browser timezone": "Usar la zona horaria del navegador",
+  "Advanced": "Avanzado",
+  "Invalid timezone: use an IANA name such as America/Argentina/Buenos_Aires.": "Zona horaria inválida: usá un nombre IANA, por ejemplo America/Argentina/Buenos_Aires.",
+  "Schedule": "Programar",
+  "Publish now": "Publicar ahora",
+  "Schedule for later": "Programar para más tarde",
+  "The extension is connected: group destinations will be published automatically.": "La extensión está conectada: los destinos de grupo se publican automáticamente.",
+  "The extension is offline: group destinations wait until Chrome is open.": "La extensión está desconectada: los destinos de grupo esperan hasta que abras Chrome.",
+  "Mark this post as Ready when scheduling": "Marcar este post como Ready al programar",
+  "Scheduled for now": "Programado para ahora"
 }
