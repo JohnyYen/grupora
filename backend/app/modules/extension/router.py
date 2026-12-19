@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 
 from fastapi import APIRouter, Request, Response, status
-from fastapi.responses import Response as FileResponse
+from fastapi.responses import Response as RawResponse
 
 from app.core.database.deps import DbSession
 from app.modules.auth.dependencies import TenantOwner
@@ -91,11 +91,11 @@ async def claim_job(device: CurrentDevice, db: DbSession) -> ExtensionJob | Resp
 @router.get("/jobs/{target_id}/media/{media_id}")
 async def job_media(
     target_id: uuid.UUID, media_id: int, device: CurrentDevice, db: DbSession
-) -> FileResponse:
+) -> RawResponse:
     data, mime_type, file_name = await ExtensionService(db).media(
         device.device, target_id, media_id
     )
-    return FileResponse(
+    return RawResponse(
         content=data,
         media_type=mime_type,
         headers={"Content-Disposition": f'inline; filename="{file_name}"'},

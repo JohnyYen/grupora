@@ -10,6 +10,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
 from app.core.database.deps import DbSession
 from app.core.exceptions.errors import AppError, AuthenticationError
+from app.modules.auth.models import User
 from app.modules.extension.domain import hash_secret
 from app.modules.extension.models import ExtensionDevice
 from app.modules.extension.repository import ExtensionRepository
@@ -72,6 +73,11 @@ async def get_current_device(
         hash_secret(credentials.credentials)
     )
     if device is None or device.revoked_at is not None:
+        raise AuthenticationError("Invalid or revoked device token")
+    # A device token is a long-lived bearer credential: it must obey the same
+    # account-status invariants as a JWT (disabled user or lost membership ends access).
+    user = await db.get(User, device.user_id)
+    if user is None or not user.is_active:
         raise AuthenticationError("Invalid or revoked device token")
     return DeviceContext(device=device)
 

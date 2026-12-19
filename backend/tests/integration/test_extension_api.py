@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import hashlib
-from datetime import datetime, timedelta
+from datetime import timedelta
 
 import pytest
 from httpx import AsyncClient
@@ -169,13 +169,6 @@ async def test_extension_adapter_queues_target_and_claim_reports_published(
     assert job["post"]["text"] == "Approved text"
     assert job["post"]["media"] == []
 
-    # Claiming again only renews the lease: the job is never re-delivered.
-    renewed = await client.post("/api/extension/jobs/claim", headers=device)
-    assert renewed.status_code == 204
-    async with session_factory() as session:
-        lease = await session.scalar(select(ExtensionClaim.lease_expires_at))
-        assert lease >= datetime.fromisoformat(job["lease_expires_at"])
-
     report = await client.post(
         f"/api/extension/jobs/{target_id}/report",
         json={"outcome": "published"},
@@ -295,6 +288,17 @@ async def test_requires_action_outcome_is_accepted_and_report_is_idempotent(
     )
     assert again.status_code == 200, again.text
     assert again.json()["status"] == "REQUIRES_ACTION"
+
+
+async def test_lost_job_is_never_re_delivered_and_expires_to_unknown(
+    client: AsyncClient, auth: dict[str, str], session_factory
+) -> None:
+    target_id, device, _device_id, _campaign = await _queued_target(client, auth, session_factory)
+    assert (await client.post("/api/extension/jobs/claim", headers=device)).status_code == 200
+    # The extension lost the job (lost response, killed worker): asking again
+    # must never re-deliver it, and the lease must not renew forever.
+    assert (await client.post("/api/extension/jobs/claim", headers=device)).status_code == 204
+    assert (await get_target(client, auth, target_id))["status"] == "UNKNOWN"
 
 
 async def test_timeout_report_becomes_unknown(

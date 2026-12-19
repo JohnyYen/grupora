@@ -46,7 +46,7 @@ class ReportOutcome(StrEnum):
 
     @property
     def stops_queue(self) -> bool:
-        """A checkpoint/warning/timeout must stop the queue, never continue through it."""
+        """Anything but a clean result must stop the queue, never continue through it."""
         return self is not ReportOutcome.PUBLISHED and self is not ReportOutcome.FAILED
 
 

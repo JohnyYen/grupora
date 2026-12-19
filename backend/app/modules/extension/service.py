@@ -223,17 +223,13 @@ class ExtensionService:
         await self.sweep_expired(device.tenant_id, now)
         await self.db.commit()
 
-        # Renewable lease: an active claim only extends its lease. The job is
-        # never re-delivered - if the extension lost it, the outcome is UNKNOWN,
-        # not a second execution.
+        # The extension only asks for a job when it holds none, so an active
+        # claim here means it lost the job (lost response, killed worker).
+        # Expiring it to UNKNOWN is the honest move: re-delivering it could
+        # publish twice.
         active = await self.repo.active_claim_for_device(device.id, now)
         if active is not None:
-            target = await self.db.get(CampaignTarget, active.target_id)
-            if target is None or target.status is not TargetStatus.PROCESSING:
-                await self._expire_claim(active, now)
-                await self.db.commit()
-                return None
-            active.lease_expires_at = claim_lease(now)
+            await self._expire_claim(active, now, require_expired=False)
             await self.db.commit()
             return None
 
@@ -471,12 +467,18 @@ class ExtensionService:
             await self.db.commit()
         return len(claims)
 
-    async def _expire_claim(self, claim: ExtensionClaim, now: datetime) -> None:
+    async def _expire_claim(
+        self, claim: ExtensionClaim, now: datetime, *, require_expired: bool = True
+    ) -> None:
         # Conditional update: a report committed concurrently must win and keep
-        # its audit row instead of being overwritten as EXPIRED.
+        # its audit row instead of being overwritten as EXPIRED. With
+        # require_expired the update also refuses to clobber a renewed lease.
+        conditions = [ExtensionClaim.id == claim.id, ExtensionClaim.reported_at.is_(None)]
+        if require_expired:
+            conditions.append(ExtensionClaim.lease_expires_at < now)
         expired = await self.db.execute(
             update(ExtensionClaim)
-            .where(ExtensionClaim.id == claim.id, ExtensionClaim.reported_at.is_(None))
+            .where(*conditions)
             .values(
                 report_status=CLAIM_EXPIRED_STATUS,
                 reported_at=now,

@@ -80,7 +80,7 @@ class ExtensionClaim(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         ForeignKey("extension_devices.id", ondelete="CASCADE"), index=True
     )
     lease_expires_at: Mapped[datetime] = mapped_column(UTCDateTime(), index=True)
-    # PUBLISHED | FAILED | CHECKPOINT | TIMEOUT | EXPIRED (domain.CLAIM_EXPIRED_STATUS)
+    # A ReportOutcome value (domain.ReportOutcome) or domain.CLAIM_EXPIRED_STATUS.
     report_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     report_reason: Mapped[str | None] = mapped_column(Text, nullable=True)
     reported_at: Mapped[datetime | None] = mapped_column(UTCDateTime(), nullable=True)

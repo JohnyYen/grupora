@@ -9,9 +9,10 @@ from app.infrastructure.publishers.official_graph import OfficialGraphAdapter
 class PublisherRegistry:
     """Ordered adapters. The first one that supports a request wins.
 
-    New adapters can be registered without touching the engine, but no
-    unofficial group automation is shipped: the manual-assist adapter is the
-    guaranteed fallback.
+    New adapters can be registered without touching the engine. Group
+    publishing is only possible through opt-in extension-assist (the owner's own
+    browser) or the manual-assist handoff, which remains the guaranteed
+    fallback; nothing here bypasses Facebook's controls.
     """
 
     def __init__(self, adapters: list[PublisherAdapter] | None = None):

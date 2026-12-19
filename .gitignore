@@ -27,3 +27,4 @@ backups/
 
 # TypeScript incremental build info
 *.tsbuildinfo
+backend/grupora.db
