@@ -93,7 +93,7 @@ async function createHarness(options: HarnessOptions = {}) {
           deviceName: "test device",
         }
       : {}),
-    settings: { ...defaultConfig().settings, ...options.settings },
+    settings: { ...defaultConfig().settings, enabled: true, ...options.settings },
   });
   await saveRuntime(store, {
     ...defaultRuntime(),
@@ -324,4 +324,35 @@ test("never runs two jobs at once", async () => {
 
   assert.equal(gated.api.claims, 1);
   assert.equal(gated.api.reported.length, 1);
+});
+
+test("a failed report is retried before any new claim (no duplicate execution)", async () => {
+  const clock = new FakeClock();
+  const executed: string[] = [];
+  const { api, controller, store } = await createHarness({
+    clock,
+    executeJob: async (job) => {
+      executed.push(job.targetId);
+      return { outcome: "published" };
+    },
+  });
+  api.jobs.push(makeJob("t1"));
+  api.reportError = new Error("network down");
+
+  await controller.tick(); // executes once, the report fails
+  let runtime = await loadRuntime(store);
+  assert.deepEqual(executed, ["t1"]);
+  assert.equal(runtime.pendingReport?.targetId, "t1");
+  assert.notEqual(runtime.activeJob, null);
+
+  await controller.tick(); // retries the report, must not claim again
+  assert.equal(api.claims, 1);
+  assert.deepEqual(executed, ["t1"]);
+
+  api.reportError = null;
+  await controller.tick(); // acknowledged: state clears, nothing else to claim
+  runtime = await loadRuntime(store);
+  assert.equal(runtime.pendingReport, null);
+  assert.equal(runtime.activeJob, null);
+  assert.deepEqual(executed, ["t1"]);
 });

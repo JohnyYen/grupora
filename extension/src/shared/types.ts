@@ -61,6 +61,11 @@ export interface ActiveJob {
 
 export interface RuntimeState {
   activeJob: ActiveJob | null;
+  /**
+   * A finished job whose report was not acknowledged yet. It is retried before
+   * any new claim: re-claiming the same target would publish it twice.
+   */
+  pendingReport?: { targetId: string; result: JobResult } | null;
   /** Timestamps (epoch ms) of claimed jobs, used for the local per-hour/per-day caps. */
   recentExecutions: number[];
   /** Epoch ms before which the claim loop must not ask for more work. */

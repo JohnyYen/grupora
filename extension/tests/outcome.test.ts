@@ -47,8 +47,9 @@ test("reports pending while the composer stays open with no signal", () => {
   assert.equal(detectOutcome(document).kind, "pending");
 });
 
-test("treats a closed composer as success even without a toast", () => {
+test("a closed composer without a toast is unverified, not success", () => {
   const { document } = loadFixture("fake-group-page.html");
-  // Dialog stays hidden and no editor is visible.
-  assert.equal(detectOutcome(document).kind, "success");
+  // Dialog stays hidden and no editor is visible: a block page or an unworded
+  // error looks the same, so the outcome must not be reported as published.
+  assert.equal(detectOutcome(document).kind, "uncertain");
 });

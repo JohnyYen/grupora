@@ -4,6 +4,7 @@ import type {
   ConnectionState,
   ExtensionConfig,
   ExtensionSettings,
+  JobResult,
   RuntimeState,
 } from "./types.ts";
 
@@ -20,6 +21,7 @@ export function defaultConfig(): ExtensionConfig {
 export function defaultRuntime(): RuntimeState {
   return {
     activeJob: null,
+    pendingReport: null,
     recentExecutions: [],
     nextClaimAt: null,
     lastHeartbeatAt: null,
@@ -86,6 +88,29 @@ const CONNECTION_STATES: readonly ConnectionState[] = [
   "error",
 ];
 
+const REPORT_OUTCOMES: readonly JobResult["outcome"][] = [
+  "published",
+  "failed",
+  "requires_action",
+];
+
+function normalizePendingReport(raw: unknown): RuntimeState["pendingReport"] {
+  if (typeof raw !== "object" || raw === null) return null;
+  const source = raw as Record<string, unknown>;
+  const result = (
+    typeof source.result === "object" && source.result !== null ? source.result : {}
+  ) as Record<string, unknown>;
+  const outcome = REPORT_OUTCOMES.find((value) => value === result.outcome);
+  if (typeof source.targetId !== "string" || !outcome) return null;
+  return {
+    targetId: source.targetId,
+    result: {
+      outcome,
+      ...(typeof result.reason === "string" ? { reason: result.reason } : {}),
+    },
+  };
+}
+
 export function normalizeRuntime(raw: unknown): RuntimeState {
   const source = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   const active = source.activeJob as Record<string, unknown> | null | undefined;
@@ -97,6 +122,7 @@ export function normalizeRuntime(raw: unknown): RuntimeState {
       active && typeof active.targetId === "string" && typeof active.startedAt === "number"
         ? { targetId: active.targetId, startedAt: active.startedAt }
         : null,
+    pendingReport: normalizePendingReport(source.pendingReport),
     recentExecutions: Array.isArray(source.recentExecutions)
       ? source.recentExecutions.filter((value): value is number => typeof value === "number")
       : [],

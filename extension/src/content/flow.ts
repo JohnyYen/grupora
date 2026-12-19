@@ -152,6 +152,9 @@ export async function executeJob(deps: FlowDeps, payload: FlowPayload): Promise<
     const mid = interstitial();
     if (mid) return mid;
     if (page.kind === "failure") return { outcome: "failed", reason: page.reason };
+    if (page.kind === "uncertain") {
+      return { outcome: "requires_action", reason: page.reason };
+    }
     if (page.kind === "success") {
       return { outcome: "published", reason: page.note };
     }

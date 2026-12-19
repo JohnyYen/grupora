@@ -6,6 +6,7 @@ import { normalizeText } from "./selectors.ts";
 export type PageOutcome =
   | { kind: "success"; note?: string }
   | { kind: "failure"; reason: string }
+  | { kind: "uncertain"; reason: string }
   | { kind: "pending" };
 
 interface Signal {
@@ -62,10 +63,11 @@ export function detectOutcome(doc: Document): PageOutcome {
     }
   }
 
-  // Structural fallback: after a submit, a closed composer means Facebook accepted
-  // the post even if the toast already disappeared.
+  // Structural fallback: a closed composer is NOT proof of publication - a block
+  // page, a rate limit or an unworded error removes it too. Only positive
+  // signals above count as success; otherwise the outcome is unverified.
   if (!findEditor(doc)) {
-    return { kind: "success", note: "composer closed after submit" };
+    return { kind: "uncertain", reason: "composer_closed_without_confirmation" };
   }
 
   return { kind: "pending" };

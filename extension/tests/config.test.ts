@@ -63,7 +63,7 @@ test("normalizeConfig repairs partial or hostile stored values", () => {
 
 test("normalizeSettings accepts snake_case and clamps numbers", () => {
   const settings = normalizeSettings({
-    enabled: "yes",
+    enabled: true,
     max_per_hour: "4",
     max_per_day: 0,
     min_delay_s: -5,

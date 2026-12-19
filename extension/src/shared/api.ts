@@ -189,7 +189,10 @@ export class ExtensionApi {
 
       if (response.ok) return response;
 
-      if (response.status === 401 || response.status === 403) {
+      // Only 401 means the device token is invalid or revoked. A 403 is a
+      // policy answer (e.g. the owner disabled extension publishing), which
+      // must not be presented as a revoked device.
+      if (response.status === 401) {
         throw new AuthError(
           `Extension device is not authorized (HTTP ${response.status})`,
           response.status,

@@ -73,6 +73,14 @@ function errorMessage(error: unknown): string {
   return String(error);
 }
 
+function originOf(rawUrl: string): string | null {
+  try {
+    return new URL(rawUrl).origin;
+  } catch {
+    return null;
+  }
+}
+
 export class BackgroundController {
   private readonly deps: ControllerDeps;
   private queue: Promise<unknown> = Promise.resolve();
@@ -144,7 +152,27 @@ export class BackgroundController {
   async setApiBaseUrl(apiBaseUrl: string): Promise<void> {
     return this.serialize(async () => {
       const config = await this.deps.loadConfig();
-      await this.deps.saveConfig({ ...config, apiBaseUrl: normalizeBaseUrl(apiBaseUrl) });
+      const next = normalizeBaseUrl(apiBaseUrl);
+      if (next === config.apiBaseUrl) return;
+      // The device token is bound to the server that issued it: never send it
+      // to a different origin.
+      const sameOrigin = originOf(next) === originOf(config.apiBaseUrl);
+      await this.deps.saveConfig({
+        ...config,
+        apiBaseUrl: next,
+        deviceToken: sameOrigin ? config.deviceToken : null,
+        deviceName: sameOrigin ? config.deviceName : null,
+        pairedAt: sameOrigin ? config.pairedAt : null,
+      });
+      if (!sameOrigin) {
+        const runtime = await this.deps.loadRuntime();
+        await this.deps.saveRuntime({
+          ...runtime,
+          connection: "unpaired",
+          lastError: null,
+          nextClaimAt: null,
+        });
+      }
     });
   }
 
@@ -239,7 +267,7 @@ export class BackgroundController {
 
   private async claimNext(): Promise<{ job: Job; config: ExtensionConfig } | null> {
     const config = await this.deps.loadConfig();
-    const runtime = await this.deps.loadRuntime();
+    let runtime = await this.deps.loadRuntime();
     const now = this.deps.now();
 
     if (!config.deviceToken) {
@@ -249,6 +277,34 @@ export class BackgroundController {
       return null;
     }
     if (runtime.connection === "revoked") return null;
+
+    // A pending report blocks new claims: the target it refers to was already
+    // executed, and claiming again would re-deliver and re-publish it.
+    if (runtime.pendingReport) {
+      const pending = runtime.pendingReport;
+      try {
+        await this.deps
+          .createApi(config.apiBaseUrl, config.deviceToken)
+          .report(pending.targetId, pending.result);
+        await this.deps.saveRuntime({
+          ...runtime,
+          pendingReport: null,
+          activeJob: null,
+          lastError: null,
+        });
+        runtime = await this.deps.loadRuntime();
+      } catch (error) {
+        const unauthorized = error instanceof AuthError;
+        await this.deps.saveRuntime({
+          ...runtime,
+          pendingReport: unauthorized ? null : pending,
+          connection: unauthorized ? "revoked" : runtime.connection,
+          lastError: errorMessage(error),
+        });
+        this.deps.log("pending report retry failed", { error: errorMessage(error) });
+        return null;
+      }
+    }
 
     if (runtime.activeJob) {
       // A previous worker died mid-job. The job may already be published, so it is
@@ -351,10 +407,24 @@ export class BackgroundController {
       reportUnauthorized = true;
     }
 
+    if (reportError !== null && !reportUnauthorized) {
+      // Keep the active job and retry the report before any new claim: the post
+      // may already exist, and a fresh claim would deliver the same target again.
+      await this.deps.saveRuntime({
+        ...runtime,
+        pendingReport: { targetId: job.targetId, result },
+        lastError: reportError,
+        nextClaimAt: now + randomDelayMs(config.settings, this.deps.rng),
+      });
+      this.deps.log("job report pending retry", { targetId: job.targetId, error: reportError });
+      return;
+    }
+
     const requiresAction = result.outcome === "requires_action";
     await this.deps.saveRuntime({
       ...runtime,
       activeJob: null,
+      pendingReport: null,
       connection: reportUnauthorized ? "revoked" : requiresAction ? "cooldown" : "connected",
       cooldownUntil: requiresAction
         ? mergeCooldown(runtime.cooldownUntil, cooldownFromNow(now, COOLDOWN_MS))
