@@ -64,14 +64,18 @@ The extension claims the job (15-minute lease, renewable) -> `PROCESSING`:
 ## API contracts (`/api/extension`)
 
 - `POST /api/settings/extension/pairing-codes` (owner auth) -> `{code, expires_at}`
+- `GET /api/settings/extension`, `PATCH /api/settings/extension` (owner auth) -> opt-in,
+  caps, delays and the current cooldown
 - `POST /api/extension/pair` `{code, device_name}` -> `{device_token}` (single use)
 - `GET /api/extension/devices`, `DELETE /api/extension/devices/{id}` (owner auth)
 - `POST /api/extension/heartbeat` -> presence plus effective caps
 - `POST /api/extension/jobs/claim` -> job `{target_id, group:{id,name,url}, post:{text, media[]}}` or 204
 - `GET /api/extension/jobs/{target_id}/media/{media_id}` -> media bytes
-- `POST /api/extension/jobs/{target_id}/report` -> `{outcome, reason?}`
+- `POST /api/extension/jobs/{target_id}/report` -> `{outcome, reason?}` with
+  `outcome` in `PUBLISHED | FAILED | CHECKPOINT | TIMEOUT | REQUIRES_ACTION`
 
-Device endpoints authenticate with `Bearer <device_token>` and are rate-limited.
+Device endpoints authenticate with `Bearer <device_token>` and are rate-limited;
+the unauthenticated `pair` endpoint is rate-limited per client address.
 
 ## Extension package (`extension/`)
 
