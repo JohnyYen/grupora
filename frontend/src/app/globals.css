@@ -1058,23 +1058,42 @@ p {
   display: none;
 }
 
+.sidebar-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+}
+
 .sidebar-toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  margin-top: 10px;
-  width: 100%;
+  flex-shrink: 0;
+  margin-top: 8px;
+  width: 28px;
+  height: 28px;
   background: none;
   border: 1px solid var(--border-soft);
   color: var(--muted);
-  border-radius: 8px;
-  padding: 7px;
+  border-radius: 6px;
+  padding: 0;
   cursor: pointer;
 }
 
 .sidebar-toggle:hover {
   color: var(--text);
   background: var(--panel);
+}
+
+.sidebar-collapsed .sidebar .sidebar-top {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.sidebar-collapsed .sidebar .sidebar-toggle {
+  margin-top: 0;
 }
 
 /* Desktop: collapse the sidebar to an icon rail. */

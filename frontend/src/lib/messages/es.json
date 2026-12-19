@@ -576,5 +576,7 @@
   "Local time in the timezone below.": "Hora local en la zona horaria indicada abajo.",
   "appointment": "turno",
   "appointments": "turnos",
-  "CRM": "CRM"
+  "CRM": "CRM",
+  "Collapse sidebar": "Contraer el menú lateral",
+  "Expand sidebar": "Expandir el menú lateral"
 }

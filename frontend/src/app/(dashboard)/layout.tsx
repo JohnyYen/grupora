@@ -17,7 +17,6 @@ const NAV: NavItem[] = [
   { href: "/posts", label: "Posts", icon: "✎" },
   { href: "/campaigns", label: "Campaigns", icon: "➤" },
   { href: "/executions", label: "Executions", icon: "⚙" },
-  { href: "/contacts", label: "CRM", icon: "☎" },
 ];
 
 const COLLAPSED_KEY = "grupora.sidebar.collapsed";
@@ -138,21 +137,39 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       ) : null}
 
       <aside id="app-sidebar" ref={drawerRef} className={`sidebar${drawerOpen ? " open" : ""}`}>
-        <div className="brand">
-          <span className="brand-mark" aria-hidden>
-            G
-          </span>
-          <div>
-            <div className="brand-name">Grupora</div>
-            <div className="brand-tagline">{t("One post. Every community.")}</div>
+        <div className="sidebar-top">
+          <div className="brand">
+            <span className="brand-mark" aria-hidden>
+              G
+            </span>
+            <div>
+              <div className="brand-name">Grupora</div>
+              <div className="brand-tagline">{t("One post. Every community.")}</div>
+            </div>
+            <button
+              type="button"
+              className="drawer-close"
+              aria-label={localizedSystemText(locale, "Close navigation menu")}
+              onClick={() => setDrawerOpen(false)}
+            >
+              ✕
+            </button>
           </div>
           <button
             type="button"
-            className="drawer-close"
-            aria-label={localizedSystemText(locale, "Close navigation menu")}
-            onClick={() => setDrawerOpen(false)}
+            className="sidebar-toggle"
+            aria-label={t(collapsed ? "Expand sidebar" : "Collapse sidebar")}
+            title={t(collapsed ? "Expand sidebar" : "Collapse sidebar")}
+            aria-pressed={collapsed}
+            onClick={toggleCollapsed}
           >
-            ✕
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              {collapsed ? (
+                <polyline points="13 17 18 12 13 7" />
+              ) : (
+                <polyline points="11 17 6 12 11 7" />
+              )}
+            </svg>
           </button>
         </div>
 
@@ -215,25 +232,6 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
             </span>
           </Button>
         </div>
-
-        <button
-          type="button"
-          className="sidebar-toggle"
-          aria-label={localizedSystemText(
-            locale,
-            collapsed ? "Expand sidebar" : "Collapse sidebar"
-          )}
-          aria-pressed={collapsed}
-          onClick={toggleCollapsed}
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            {collapsed ? (
-              <polyline points="13 17 18 12 13 7" />
-            ) : (
-              <polyline points="11 17 6 12 11 7" />
-            )}
-          </svg>
-        </button>
       </aside>
 
       <main id="main-content" className="content" tabIndex={-1}>

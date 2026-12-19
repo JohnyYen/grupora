@@ -576,5 +576,7 @@
   "Local time in the timezone below.": "Local time in the timezone below.",
   "appointment": "appointment",
   "appointments": "appointments",
-  "CRM": "CRM"
+  "CRM": "CRM",
+  "Collapse sidebar": "Collapse sidebar",
+  "Expand sidebar": "Expand sidebar"
 }
