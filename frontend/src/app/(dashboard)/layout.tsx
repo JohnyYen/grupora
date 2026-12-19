@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { useAuth } from "@/features/auth/auth-context";
+import { useAttentionCount } from "@/features/executions/use-attention-count";
 import { useI18n } from "@/features/i18n/i18n-context";
 import { Button, Spinner } from "@/components/ui";
 import { localizedSystemText, type MessageId } from "@/lib/i18n";
@@ -20,6 +21,33 @@ const NAV: NavItem[] = [
 ];
 
 const COLLAPSED_KEY = "grupora.sidebar.collapsed";
+
+function ExecutionsAttentionBadge() {
+  const count = useAttentionCount();
+  if (count <= 0) return null;
+  const label =
+    count === 1 ? "1 target needs attention" : `${count} targets need attention`;
+  return (
+    <span
+      className="badge badge-warning"
+      role="status"
+      aria-label={label}
+      title={label}
+      style={{
+        position: "absolute",
+        top: 2,
+        right: 4,
+        minWidth: 16,
+        justifyContent: "center",
+        padding: "0 4px",
+        fontSize: "0.62rem",
+        lineHeight: "1.6",
+      }}
+    >
+      {count > 9 ? "9+" : count}
+    </span>
+  );
+}
 
 function Brand() {
   const { t } = useI18n();
@@ -185,11 +213,13 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                 aria-current={active ? "page" : undefined}
                 aria-label={labelText}
                 title={labelText}
+                style={item.href === "/executions" ? { position: "relative" } : undefined}
               >
                 <span className="nav-icon" aria-hidden>
                   {item.icon}
                 </span>
                 <span className="nav-label">{labelText}</span>
+                {item.href === "/executions" ? <ExecutionsAttentionBadge /> : null}
               </Link>
             );
           })}
