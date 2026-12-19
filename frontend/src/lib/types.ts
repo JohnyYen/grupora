@@ -371,6 +371,9 @@ export interface ExtensionDevice {
   name: string;
   last_seen_at: string | null;
   revoked_at: string | null;
+  created_at: string;
+  /** True when the device heartbeated within the presence window. */
+  online: boolean;
 }
 
 export interface ExtensionPairingCode {

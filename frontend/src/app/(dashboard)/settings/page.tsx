@@ -593,7 +593,7 @@ function BrowserExtensionCard() {
               <Input
                 type="number"
                 min={1}
-                max={1000}
+                max={100}
                 required
                 value={maxPerHour}
                 onChange={(event) => setMaxPerHour(Number(event.target.value))}
@@ -606,7 +606,7 @@ function BrowserExtensionCard() {
               <Input
                 type="number"
                 min={1}
-                max={10000}
+                max={500}
                 required
                 value={maxPerDay}
                 onChange={(event) => setMaxPerDay(Number(event.target.value))}
@@ -618,7 +618,7 @@ function BrowserExtensionCard() {
             >
               <Input
                 type="number"
-                min={1}
+                min={0}
                 max={3600}
                 required
                 value={minDelay}
@@ -631,7 +631,7 @@ function BrowserExtensionCard() {
             >
               <Input
                 type="number"
-                min={1}
+                min={0}
                 max={3600}
                 required
                 value={maxDelay}
@@ -730,8 +730,10 @@ function BrowserExtensionCard() {
                     <td>
                       {device.revoked_at ? (
                         <Badge tone="muted">{t("Revoked")}</Badge>
-                      ) : (
+                      ) : device.online ? (
                         <Badge tone="success">{t("Connected")}</Badge>
+                      ) : (
+                        <Badge tone="muted">{t("Offline")}</Badge>
                       )}
                     </td>
                     <td>
