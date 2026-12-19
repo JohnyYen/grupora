@@ -63,8 +63,9 @@ class ExtensionClaim(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     """The extension's lease over one campaign target.
 
     One row per target (``uq_extension_claims_target_id``): a target is only
-    ever worked by one device at a time and the row keeps the last report as
-    audit evidence. A re-claim after a checkpoint reuses the row.
+    ever worked by one device at a time. The row holds the current attempt's
+    report; a re-claim after a human retry reuses and resets it (history lives
+    in the activity log and publishing executions).
     """
 
     __tablename__ = "extension_claims"
