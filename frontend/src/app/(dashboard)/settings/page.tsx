@@ -579,7 +579,7 @@ function BrowserExtensionCard() {
 
           {cooldownUntil ? (
             <div className="warning-box">
-              {t("The queue is paused until {datetime} after a checkpoint or rate limit.", {
+              {t("The queue will accept the next post after {datetime}.", {
                 datetime: formatDateTime(cooldownUntil, undefined, locale),
               })}
             </div>

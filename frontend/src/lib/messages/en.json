@@ -450,7 +450,7 @@
   "Meta does not authorize automating actions outside its official APIs while you are logged in. Your Facebook account could be restricted. Grupora never stores your Facebook password or session cookies, but the risk is yours to accept.": "Meta does not authorize automating actions outside its official APIs while you are logged in. Your Facebook account could be restricted. Grupora never stores your Facebook password or session cookies, but the risk is yours to accept.",
   "Enable extension-assisted publishing": "Enable extension-assisted publishing",
   "When enabled, scheduled group targets can be claimed by a paired extension in your browser.": "When enabled, scheduled group targets can be claimed by a paired extension in your browser.",
-  "The queue is paused until {datetime} after a checkpoint or rate limit.": "The queue is paused until {datetime} after a checkpoint or rate limit.",
+  "The queue will accept the next post after {datetime}.": "The queue will accept the next post after {datetime}.",
   "Max posts per hour": "Max posts per hour",
   "Upper bound for automatic group posts in a rolling hour.": "Upper bound for automatic group posts in a rolling hour.",
   "Max posts per day": "Max posts per day",
