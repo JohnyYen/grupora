@@ -25,8 +25,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 _LOGIN_RATE_LIMIT = rate_limit(
     "auth:login",
-    max_requests=10,
-    window_seconds=5 * 60,
+    max_requests=settings.auth_rate_limit_max_requests,
+    window_seconds=settings.auth_rate_limit_window_seconds,
     detail="Too many sign-in attempts. Try again in a few minutes.",
 )
 _SETUP_RATE_LIMIT = rate_limit(

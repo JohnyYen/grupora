@@ -26,6 +26,8 @@ mkdir -p "$E2E_DIR/.tmp"
 rm -rf "$MEDIA_ROOT"
 
 export GRUPORA_ENVIRONMENT=test
+# The suite signs in repeatedly from one IP; keep the auth limiter out of the way.
+export GRUPORA_AUTH_RATE_LIMIT_MAX_REQUESTS=1000
 export GRUPORA_DATABASE_URL="$DATABASE_URL"
 export GRUPORA_SECRET_KEY="${GRUPORA_SECRET_KEY:-e2e-secret-key-0123456789-0123456789-0123456789}"
 export GRUPORA_CORS_ORIGINS="http://localhost:${WEB_PORT},http://127.0.0.1:${WEB_PORT}"

@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
 
-from pydantic import field_validator, model_validator
+from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_SECRET_KEY = "dev-secret-change-me-in-production-please-0123456789"
@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     secret_key: str = DEFAULT_SECRET_KEY
     access_token_expire_minutes: int = 60 * 24 * 7
     cors_origins: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
+
+    # Per-IP fixed-window limit for auth endpoints. The e2e suite raises the
+    # request budget through GRUPORA_AUTH_RATE_LIMIT_MAX_REQUESTS.
+    auth_rate_limit_max_requests: int = Field(default=10, ge=1)
+    auth_rate_limit_window_seconds: int = Field(default=300, ge=1)
 
     media_root: Path = Path("storage/media")
     media_max_bytes: int = 10 * 1024 * 1024
