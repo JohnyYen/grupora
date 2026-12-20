@@ -8,6 +8,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useI18n } from "@/features/i18n/i18n-context";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
+import { PasswordInput } from "@/components/password-input";
 import { Button, ErrorBox, Field, Input } from "@/components/ui";
 
 export default function LoginPage() {
@@ -71,15 +72,13 @@ export default function LoginPage() {
             onChange={(event) => setEmail(event.target.value)}
           />
         </Field>
-        <Field label="Password">
-          <Input
-            type="password"
-            required
-            autoComplete="current-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </Field>
+        <PasswordInput
+          label="Password"
+          required
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
 
         {error ? <ErrorBox message={error} /> : null}
 

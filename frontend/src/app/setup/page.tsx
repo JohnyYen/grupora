@@ -8,6 +8,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useI18n } from "@/features/i18n/i18n-context";
 import { api } from "@/lib/api";
 import { errorMessage } from "@/lib/format";
+import { PasswordInput } from "@/components/password-input";
 import { Button, ErrorBox, Field, Input } from "@/components/ui";
 
 export default function SetupPage() {
@@ -96,27 +97,25 @@ export default function SetupPage() {
             onChange={(event) => setEmail(event.target.value)}
           />
         </Field>
-        <Field label="Password" hint={t("At least 8 characters.")}>
-          <Input
-            type="password"
-            required
-            minLength={8}
-            autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </Field>
-        <Field label="Confirm password" hint={mismatch ? t("Passwords do not match.") : undefined}>
-          <Input
-            type="password"
-            required
-            minLength={8}
-            autoComplete="new-password"
-            aria-invalid={mismatch || undefined}
-            value={confirm}
-            onChange={(event) => setConfirm(event.target.value)}
-          />
-        </Field>
+        <PasswordInput
+          label="Password"
+          hint={t("At least 8 characters.")}
+          required
+          minLength={8}
+          autoComplete="new-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+        <PasswordInput
+          label="Confirm password"
+          hint={mismatch ? t("Passwords do not match.") : undefined}
+          required
+          minLength={8}
+          autoComplete="new-password"
+          aria-invalid={mismatch || undefined}
+          value={confirm}
+          onChange={(event) => setConfirm(event.target.value)}
+        />
 
         {error ? <ErrorBox message={error} /> : null}
 
