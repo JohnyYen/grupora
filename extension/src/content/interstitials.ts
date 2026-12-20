@@ -102,11 +102,39 @@ const ALERT_CONTAINER_SELECTORS = [
   '[aria-live="polite"]',
 ];
 
+/**
+ * Facebook ships hidden dialogs and templates with checkpoint-like copy.
+ * Only text a user could actually see may count as an interstitial signal.
+ */
+const HIDDEN_MARKERS = '[hidden], [aria-hidden="true"], [inert]';
+
+function isHidden(element: Element): boolean {
+  if (element.closest(HIDDEN_MARKERS)) return true;
+  const check = (element as Element & { checkVisibility?: () => boolean }).checkVisibility;
+  return typeof check === "function" ? !check.call(element) : false;
+}
+
+/** NodeFilter.SHOW_TEXT; the NodeFilter global is not present in every test DOM. */
+const SHOW_TEXT = 4;
+
+function visibleText(root: Node): string {
+  const doc = root.ownerDocument ?? (root as Document);
+  const walker = doc.createTreeWalker(root, SHOW_TEXT);
+  const chunks: string[] = [];
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const parent = node.parentElement;
+    if (!parent || isHidden(parent)) continue;
+    chunks.push(node.textContent ?? "");
+  }
+  return chunks.join(" \n ");
+}
+
 function collectContainerText(doc: Document): string {
   const parts: string[] = [];
   for (const selector of ALERT_CONTAINER_SELECTORS) {
     for (const node of Array.from(doc.querySelectorAll(selector))) {
-      parts.push(node.textContent ?? "");
+      if (isHidden(node)) continue;
+      parts.push(visibleText(node));
     }
   }
   return parts.join(" \n ");
@@ -130,7 +158,7 @@ export function detectInterstitial(doc: Document, locationHref?: string): Inters
     return { kind: "checkpoint", reason: "Facebook checkpoint: CAPTCHA challenge" };
   }
 
-  const bodyText = normalizeText(doc.body?.textContent ?? "");
+  const bodyText = normalizeText(visibleText(doc.body ?? doc.documentElement));
   // Never scan the composer: the post text we just typed is not a checkpoint
   // signal (outcome.ts excludes it for the same reason).
   const editorText = normalizeText(findEditor(doc)?.textContent ?? "");
@@ -141,7 +169,9 @@ export function detectInterstitial(doc: Document, locationHref?: string): Inters
     const haystack = pattern.strong ? pageText : containerText;
     for (const phrase of pattern.phrases) {
       if (haystack.includes(normalizeText(phrase))) {
-        return { kind: pattern.kind, reason: pattern.reason };
+        // The matched phrase is part of the reason so the dashboard shows why
+        // the job stopped instead of a generic checkpoint message.
+        return { kind: pattern.kind, reason: `${pattern.reason} (matched "${phrase}")` };
       }
     }
   }

@@ -66,3 +66,22 @@ test("checkpoint wins over other signals on the same page", () => {
   assert.ok(found);
   assert.equal(found.kind, "checkpoint");
 });
+
+test("ignores checkpoint wording inside hidden Facebook templates", () => {
+  const { document } = loadFixture("fake-group-page.html");
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    '<div aria-hidden="true"><span>Confirm your identity to continue</span></div>' +
+      "<div hidden><p>We need to confirm it's you - security check</p></div>",
+  );
+  assert.equal(detectInterstitial(document), null);
+});
+
+test("the checkpoint reason names the matched phrase", () => {
+  const { document } = loadFixture("fake-group-page.html");
+  document.body.insertAdjacentHTML("beforeend", "<p>Please confirm your identity</p>");
+  const found = detectInterstitial(document);
+  assert.ok(found);
+  assert.equal(found.kind, "checkpoint");
+  assert.match(found.reason, /confirm your identity/);
+});
