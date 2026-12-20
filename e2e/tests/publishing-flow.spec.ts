@@ -85,7 +85,7 @@ test("publishes a campaign end-to-end through the official Graph and manual-assi
   await dialog.getByLabel("Title").fill(postTitle);
   await dialog.getByLabel("Content").fill(postContent);
   await dialog.locator('input[type="file"]').setInputFiles(IMAGE);
-  await expect(dialog.locator('img[alt="tiny.png"]')).toBeVisible();
+  await expect(dialog.locator('img[alt="tiny.png"]').first()).toBeVisible();
   await dialog.getByLabel("Status").selectOption("READY");
   await dialog.getByRole("button", { name: "Save changes" }).click();
   await dialog.locator(".modal-foot").getByRole("button", { name: "Close" }).click();

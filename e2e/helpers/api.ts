@@ -98,14 +98,24 @@ export async function seedAppointment(
   );
 }
 
-/** Logs in as the owner through the API and returns the JWT. */
+let cachedToken: string | undefined;
+
+/**
+ * Logs in as the owner through the API and returns the JWT.
+ *
+ * The token is cached per worker process: the API limits sign-in attempts
+ * (10 per 5 minutes per IP), so logging in again for every test would trip
+ * the limiter halfway through the suite.
+ */
 export async function apiToken(request: APIRequestContext): Promise<string> {
+  if (cachedToken) return cachedToken;
   const response = await request.post(`${API_URL}/auth/login`, { data: OWNER });
   if (!response.ok()) {
     throw new Error(`Login failed: ${response.status()} ${await response.text()}`);
   }
   const payload = (await response.json()) as { access_token: string };
-  return payload.access_token;
+  cachedToken = payload.access_token;
+  return cachedToken;
 }
 
 export async function api<T>(

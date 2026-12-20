@@ -35,13 +35,19 @@ test("schedules a campaign for a post and one destination group", async ({ page,
   await dialog.getByRole("button", { name: "Confirm schedule" }).click();
   await expect(dialog).toBeHidden();
 
+  // Scheduling opens the new campaign's detail dialog automatically.
+  const detail = page.getByRole("dialog", { name: `Campaign · ${name}` });
+  await expect(detail.getByRole("link", { name: group.name })).toBeVisible();
+  await expect(detail.getByText("Scheduled", { exact: true }).first()).toBeVisible();
+  await detail.getByRole("button", { name: "Close" }).first().click();
+  await expect(detail).toBeHidden();
+
   const row = page.locator("tbody tr").filter({ hasText: name });
   await expect(row).toBeVisible();
   await expect(row.getByText("1 destination")).toBeVisible();
   await expect(row.getByText("UTC")).toBeVisible();
 
   await row.getByRole("button", { name: "Details" }).click();
-  const detail = page.getByRole("dialog", { name: `Campaign · ${name}` });
   await expect(detail.getByRole("link", { name: group.name })).toBeVisible();
   await expect(detail.getByText("Scheduled", { exact: true }).first()).toBeVisible();
 });

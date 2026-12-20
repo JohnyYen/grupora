@@ -29,7 +29,7 @@ test("switches to Spanish immediately, persists it, and preserves authored group
   await page.goto("/settings");
   await page.getByLabel("Language").selectOption("es");
   await expect(page.getByRole("link", { name: "Grupos" })).toBeVisible();
-  await page.getByRole("button", { name: "Guardar configuración" }).click();
+  await page.getByRole("button", { name: "Guardar configuración", exact: true }).click();
   await expect(page.getByText("Configuración guardada.")).toBeVisible();
 
   await page.reload();

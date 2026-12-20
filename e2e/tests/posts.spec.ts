@@ -22,7 +22,9 @@ test("attaches an image during new post creation, marks it ready and duplicates 
 
   // Upload before creating the draft: this auto-creates a draft and enters edit mode.
   await dialog.locator('input[type="file"]').setInputFiles(IMAGE);
-  await expect(dialog.locator('img[alt="tiny.png"]')).toBeVisible();
+  // The thumbnail is rendered twice: once in the Images field, once in the
+  // content Preview. Both are expected; the first is enough to prove it loaded.
+  await expect(dialog.locator('img[alt="tiny.png"]').first()).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Save changes" })).toBeVisible();
 
   await dialog.getByLabel("Status").selectOption("READY");
@@ -36,7 +38,7 @@ test("attaches an image during new post creation, marks it ready and duplicates 
   await expect(row.getByText("TEXT IMAGE")).toBeVisible();
   await expect(row.getByRole("cell").nth(2)).toHaveText("1");
 
-  await row.getByRole("button", { name: "Duplicate" }).click();
+  await row.getByRole("button", { name: "Duplicate", exact: true }).click();
 
   const copyRow = page.locator("tbody tr").filter({ hasText: `${title} (copy)` });
   await expect(copyRow).toBeVisible();
@@ -97,7 +99,7 @@ test("preserves title and content when attaching an image during new post creati
   await dialog.getByLabel("Content").fill(content);
 
   await dialog.locator('input[type="file"]').setInputFiles(IMAGE);
-  await expect(dialog.locator('img[alt="tiny.png"]')).toBeVisible();
+  await expect(dialog.locator('img[alt="tiny.png"]').first()).toBeVisible();
 
   // The entered values stay in the form after the auto-created draft.
   await expect(dialog.getByLabel("Title")).toHaveValue(title);
@@ -115,7 +117,7 @@ test("preserves title and content when attaching an image during new post creati
   const editDialog = page.getByRole("dialog");
   await expect(editDialog.getByLabel("Title")).toHaveValue(title);
   await expect(editDialog.getByLabel("Content")).toHaveValue(content);
-  await expect(editDialog.locator('img[alt="tiny.png"]')).toBeVisible();
+  await expect(editDialog.locator('img[alt="tiny.png"]').first()).toBeVisible();
 });
 
 test("a failed image upload does not create duplicate drafts on retry", async ({ page }) => {
@@ -147,7 +149,7 @@ test("a failed image upload does not create duplicate drafts on retry", async ({
 
   // Retrying reuses the same draft rather than creating another one.
   await dialog.locator('input[type="file"]').setInputFiles(IMAGE);
-  await expect(dialog.locator('img[alt="tiny.png"]')).toBeVisible();
+  await expect(dialog.locator('img[alt="tiny.png"]').first()).toBeVisible();
 
   await dialog.locator(".modal-foot").getByRole("button", { name: "Close" }).click();
   await expect(dialog).toBeHidden();
@@ -171,8 +173,8 @@ test("supports multiple image selection and rejects more than 10 images", async 
     { name: "b.png", mimeType: "image/png", buffer: png },
   ]);
   await expect(dialog.getByText("2 images uploaded.")).toBeVisible();
-  await expect(dialog.locator('img[alt="a.png"]')).toBeVisible();
-  await expect(dialog.locator('img[alt="b.png"]')).toBeVisible();
+  await expect(dialog.locator('img[alt="a.png"]').first()).toBeVisible();
+  await expect(dialog.locator('img[alt="b.png"]').first()).toBeVisible();
 
   // Over the limit: selecting more than 10 files is rejected up front.
   const tooMany = Array.from({ length: 11 }, (_, i) => ({
