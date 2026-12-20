@@ -526,7 +526,7 @@ export default function CampaignsPage() {
     <div className="stack">
       <PageHeader
         title="Campaigns"
-        subtitle={`One post, many destinations. Times are shown in ${displayTimezone}; each destination runs and fails independently.`}
+        subtitle={t("One post, many destinations. Times are shown in {timezone}; each destination runs and fails independently.", { timezone: displayTimezone })}
         actions={
           <>
             <Button variant="ghost" onClick={() => setGuideOpen(true)}>
@@ -723,7 +723,7 @@ export default function CampaignsPage() {
                 hint="Create a post, then change its status to Ready before scheduling."
                 action={
                   <Link className="btn btn-secondary btn-small" href="/posts">
-                    Create or review posts
+                    {t("Create or review posts")}
                   </Link>
                 }
               />
@@ -769,7 +769,7 @@ export default function CampaignsPage() {
             {scheduleMode === "later" ? (
               <Field
                 label="Date and time"
-                hint={`Choose a future time in ${timezone}.`}
+                hint={t("Choose a future time in {timezone}.", { timezone })}
               >
                 <Input
                   type="datetime-local"
@@ -918,7 +918,7 @@ export default function CampaignsPage() {
               </div>
             </div>
             <Field label={`${t("Approved post")}${selectedPost ? ` · ${selectedPost.title}` : ""}`}>
-              <div className="pre-block">{selectedPost?.content || "(no text)"}</div>
+              <div className="pre-block">{selectedPost?.content || t("(no text)")}</div>
             </Field>
             {selectedPost?.media.length ? (
               <Field label={`${t("Media")} (${new Intl.NumberFormat(locale).format(selectedPost.media.length)})`}>
@@ -1014,7 +1014,7 @@ export default function CampaignsPage() {
             </div>
             {!reschedulable ? (
               <span className="muted" style={{ fontSize: "0.8rem" }}>
-                Only campaigns whose targets are all still pending can be rescheduled.
+                {t("Only campaigns whose targets are all still pending can be rescheduled.")}
               </span>
             ) : null}
 

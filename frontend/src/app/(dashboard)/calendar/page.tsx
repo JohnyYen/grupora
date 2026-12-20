@@ -162,7 +162,7 @@ export default function CalendarPage() {
                   aria-pressed={view === option}
                   onClick={() => setView(option)}
                 >
-                  {option[0].toUpperCase() + option.slice(1)}
+                  {t(option === "day" ? "Day" : option === "week" ? "Week" : "Month")}
                 </Button>
               ))}
             </div>

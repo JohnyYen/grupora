@@ -345,8 +345,10 @@ export default function ExecutionsPage() {
         ) : null}
         <span className="muted" style={{ fontSize: "0.82rem" }}>
           {lastUpdated
-            ? `Last updated ${formatDateTime(lastUpdated.toISOString(), executionTimezone, locale)} · live refresh every 10 seconds while visible`
-            : "Live refresh every 10 seconds while visible"}
+            ? t("Last updated {time} · live refresh every 10 seconds while visible", {
+                time: formatDateTime(lastUpdated.toISOString(), executionTimezone, locale),
+              })
+            : t("Live refresh every 10 seconds while visible")}
         </span>
       </div>
 
@@ -568,14 +570,14 @@ export default function ExecutionsPage() {
                 target="_blank"
                 rel="noreferrer"
               >
-                Open group ↗
+                {t("Open group ↗")}
               </a>
             </div>
 
             {packageTarget ? <StatusBadge status={packageTarget.status} /> : null}
 
             <Field label="Approved text (exact)">
-              <div className="pre-block">{packageData.text || "(no text)"}</div>
+              <div className="pre-block">{packageData.text || t("(no text)")}</div>
             </Field>
             <div className="row gap">
               <Button variant="secondary" small onClick={() => copyText(packageData.text)}>

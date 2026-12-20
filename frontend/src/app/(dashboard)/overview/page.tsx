@@ -85,7 +85,11 @@ export default function OverviewPage() {
       {data ? (
         <>
           <div className="stats-grid">
-            <StatCard label="Posts" value={data.posts.total} hint={`${data.posts.drafts} drafts`} />
+            <StatCard
+              label="Posts"
+              value={data.posts.total}
+              hint={plural(locale, data.posts.drafts, "{count} draft", "{count} drafts")}
+            />
             <StatCard
               label="Queued targets"
               value={(data.targets["SCHEDULED"] ?? 0) + (data.targets["PENDING"] ?? 0)}
@@ -115,7 +119,7 @@ export default function OverviewPage() {
                   hint="Upcoming campaigns will appear here."
                   action={
                     <Link className="btn btn-secondary btn-small" href="/campaigns">
-                      Plan a campaign
+                      {t("Plan a campaign")}
                     </Link>
                   }
                 />
@@ -139,9 +143,9 @@ export default function OverviewPage() {
                         <Link
                           className="btn btn-secondary btn-small"
                           href="/campaigns"
-                          aria-label={`Open ${item.name} in campaigns`}
+                          aria-label={t("Open {name} in campaigns", { name: item.name })}
                         >
-                          Open
+                          {t("Open")}
                         </Link>
                       </div>
                     </li>
@@ -172,7 +176,7 @@ export default function OverviewPage() {
             title="Recent activity"
             actions={
               <Link href="/history" className="muted" style={{ fontSize: "0.85rem" }}>
-                View all
+                {t("View all")}
               </Link>
             }
           >

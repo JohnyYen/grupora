@@ -23,7 +23,7 @@ import {
 import { api } from "@/lib/api";
 import { errorMessage, formatBytes, formatDateTime, humanize } from "@/lib/format";
 import { useI18n } from "@/features/i18n/i18n-context";
-import { localizedSystemText } from "@/lib/i18n";
+import { localizedSystemText, type MessageId } from "@/lib/i18n";
 import { useApi } from "@/lib/hooks";
 import type { Post, PostPage, PostStatus } from "@/lib/types";
 
@@ -37,7 +37,7 @@ const STATUS_DESCRIPTIONS: Record<PostStatus, string> = {
   ARCHIVED: "Archived — inactive and hidden from scheduling.",
 };
 
-const STATUS_LEGEND =
+const STATUS_LEGEND: MessageId =
   "Draft = work in progress · Ready = approved for scheduling · Archived = inactive";
 
 type RowAction = "duplicate" | "duplicate_schedule" | "delete" | "status";
@@ -238,11 +238,11 @@ export default function PostsPage() {
       let post = editing;
       if (!post) {
         if (!title.trim()) {
-          setEditorError("Enter a title before attaching images.");
+          setEditorError(t("Enter a title before attaching images."));
           return;
         }
         if (files.length > MAX_IMAGES) {
-          setEditorError(`A post can have at most ${MAX_IMAGES} images.`);
+          setEditorError(t("A post can have at most {max} images.", { max: MAX_IMAGES }));
           return;
         }
         post = await api<Post>("/posts", { method: "POST", json: { title, content } });
@@ -250,7 +250,7 @@ export default function PostsPage() {
         setEditing(post);
         setPostStatus(post.status);
       } else if (post.media.length + files.length > MAX_IMAGES) {
-        setEditorError(`A post can have at most ${MAX_IMAGES} images.`);
+        setEditorError(t("A post can have at most {max} images.", { max: MAX_IMAGES }));
         return;
       }
 
@@ -262,7 +262,9 @@ export default function PostsPage() {
       await refreshEditing(post.id);
       await reload();
       setEditorStatus(
-        files.length === 1 ? t("Image uploaded.") : `${files.length} images uploaded.`
+        files.length === 1
+          ? t("Image uploaded.")
+          : t("{count} images uploaded.", { count: files.length })
       );
     } catch (err) {
       setEditorError(errorMessage(err));
@@ -352,7 +354,12 @@ export default function PostsPage() {
     setNotice(null);
     try {
       await api<Post>(`/posts/${post.id}`, { method: "PATCH", json: { status } });
-      setNotice({ tone: "success", message: `Status changed to ${humanize(status)}.` });
+      setNotice({
+        tone: "success",
+        message: t("Status changed to {status}.", {
+          status: localizedSystemText(locale, humanize(status)),
+        }),
+      });
       await reload();
     } catch (err) {
       setNotice({ tone: "error", message: errorMessage(err) });
@@ -396,7 +403,7 @@ export default function PostsPage() {
       </div>
 
       <p className="muted" style={{ fontSize: "0.82rem" }}>
-        {STATUS_LEGEND}
+        {t(STATUS_LEGEND)}
       </p>
 
       {error ? <ErrorBox message={error} /> : null}
@@ -466,7 +473,9 @@ export default function PostsPage() {
                           <div className="stack" style={{ gap: 6 }}>
                             <StatusBadge status={post.status} />
                             <Select
-                              aria-label={`Change status for "${post.title}"`}
+                              aria-label={t('Change status for "{title}"', {
+                                title: post.title,
+                              })}
                               value={post.status}
                               disabled={rowBusy}
                               aria-busy={rowBusy && busy?.action === "status"}
@@ -474,9 +483,9 @@ export default function PostsPage() {
                                 changeStatus(post, event.target.value as PostStatus)
                               }
                             >
-                              <option value="DRAFT">Draft</option>
-                              <option value="READY">Ready</option>
-                              <option value="ARCHIVED">Archived</option>
+                              <option value="DRAFT">{t("Draft")}</option>
+                              <option value="READY">{t("Ready")}</option>
+                              <option value="ARCHIVED">{t("Archived")}</option>
                             </Select>
                           </div>
                         </td>
@@ -597,7 +606,7 @@ export default function PostsPage() {
 
           {!editing ? (
             <p className="muted" style={{ fontSize: "0.82rem" }}>
-              New posts start as Draft. Mark them Ready once approved for scheduling.
+              {t("New posts start as Draft. Mark them Ready once approved for scheduling.")}
             </p>
           ) : null}
 
@@ -620,7 +629,9 @@ export default function PostsPage() {
 
           <Field
             label="Images"
-            hint={`PNG, JPEG, GIF or WEBP up to the configured size (max ${MAX_IMAGES} images).`}
+            hint={t("PNG, JPEG, GIF or WEBP up to the configured size (max {max} images).", {
+              max: MAX_IMAGES,
+            })}
           >
             <div className="stack">
               {editing && editing.media.length > 0 ? (
@@ -647,7 +658,7 @@ export default function PostsPage() {
                 </div>
               ) : (
                 <span className="muted" style={{ fontSize: "0.82rem" }}>
-                  No images attached yet.
+                  {t("No images attached yet.")}
                 </span>
               )}
               <input
@@ -666,7 +677,7 @@ export default function PostsPage() {
 
           <div>
             <div className="field-label" style={{ marginBottom: 6 }}>
-              Preview
+              {t("Preview")}
             </div>
             <div className="pre-block">
               {content || t("Nothing to preview yet.")}
@@ -686,7 +697,7 @@ export default function PostsPage() {
 
           {autosave !== "idle" ? (
             <p className="muted" role="status" style={{ fontSize: "0.78rem", margin: 0 }}>
-              {autosave === "saved" ? "Saved" : "Saving…"}
+              {autosave === "saved" ? t("Saved") : t("Saving…")}
             </p>
           ) : null}
           {editorStatus ? (

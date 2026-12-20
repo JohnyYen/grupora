@@ -8,7 +8,7 @@ import { useAuth } from "@/features/auth/auth-context";
 import { useAttentionCount } from "@/features/executions/use-attention-count";
 import { useI18n } from "@/features/i18n/i18n-context";
 import { Button, Spinner } from "@/components/ui";
-import { localizedSystemText, type MessageId } from "@/lib/i18n";
+import { localizedSystemText, plural, type MessageId } from "@/lib/i18n";
 
 type NavItem = { href: string; icon: string; label: MessageId };
 
@@ -24,9 +24,14 @@ const COLLAPSED_KEY = "grupora.sidebar.collapsed";
 
 function ExecutionsAttentionBadge() {
   const count = useAttentionCount();
+  const { locale } = useI18n();
   if (count <= 0) return null;
-  const label =
-    count === 1 ? "1 target needs attention" : `${count} targets need attention`;
+  const label = plural(
+    locale,
+    count,
+    "{count} target needs attention",
+    "{count} targets need attention"
+  );
   return (
     <span
       className="badge badge-warning"

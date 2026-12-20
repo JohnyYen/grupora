@@ -235,7 +235,7 @@ function AccountsCard() {
   return (
     <Card title="Facebook accounts" busy={loading && Boolean(data)}>
       <p className="muted" style={{ marginBottom: 14, fontSize: "0.86rem" }}>
-        Tokens are encrypted at rest and never returned by the API. Passwords are never stored.
+        {t("Tokens are encrypted at rest and never returned by the API. Passwords are never stored.")}
       </p>
       <div className="row gap" style={{ marginBottom: 14 }}>
         <Button onClick={connectWithFacebook} loading={oauthBusy} disabled={oauthLoading || Boolean(pendingSessionId)}>
@@ -906,8 +906,8 @@ export default function SettingsPage() {
                     setLocale(selected);
                   }}
                 >
-                  <option value="en">English</option>
-                  <option value="es">Español</option>
+                  <option value="en">{t("English")}</option>
+                  <option value="es">{t("Español")}</option>
                 </Select>
               </Field>
               <Field label="Timezone" hint="IANA name, e.g. America/Argentina/Buenos_Aires">
