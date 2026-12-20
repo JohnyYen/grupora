@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="es">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -10,61 +10,73 @@
     <main>
       <header>
         <h1>Grupora Publisher</h1>
-        <span id="connection-badge" class="badge badge-unpaired">Unpaired</span>
+        <span id="connection-badge" class="badge badge-unpaired">Sin emparejar</span>
       </header>
 
+      <p id="connection-meaning" class="state-meaning" aria-live="polite">
+        Abre Configuración de Grupora, genera un código y pégalo abajo para conectar este
+        navegador.
+      </p>
+
       <p class="risk" role="note">
-        Publishes through your own logged-in Facebook session. Meta does not authorize
-        this automation and may restrict your account. Use it only on your own account,
-        at your own risk.
+        Publica usando tu propia sesión de Facebook ya iniciada. Meta no autoriza esta
+        automatización y puede restringir tu cuenta. Úsala solo con tu propia cuenta y bajo tu
+        responsabilidad.
       </p>
 
       <section aria-labelledby="pairing-title">
-        <h2 id="pairing-title">Pairing</h2>
-        <label for="pairing-code">Pairing code</label>
+        <h2 id="pairing-title">Emparejamiento</h2>
+        <ol id="pairing-steps" class="steps">
+          <li>En Grupora, abre Configuración → Extensión de navegador y genera un código.</li>
+          <li>Pega el código y el nombre del dispositivo.</li>
+          <li>Presiona Emparejar.</li>
+        </ol>
+
+        <label for="pairing-code">Código de emparejamiento</label>
         <input
           id="pairing-code"
           type="text"
-          placeholder="One-time code from Grupora Settings"
+          placeholder="Código de un solo uso"
           autocomplete="off"
           spellcheck="false"
+          aria-describedby="pairing-steps"
         />
 
-        <label for="device-name">Device name</label>
+        <label for="device-name">Nombre del dispositivo</label>
         <input
           id="device-name"
           type="text"
-          placeholder="Chrome extension"
+          placeholder="Extensión de Chrome"
           autocomplete="off"
         />
 
         <div class="row">
-          <button id="pair" type="button">Pair</button>
-          <button id="disconnect" type="button" class="secondary">Disconnect</button>
+          <button id="pair" type="button" disabled>Emparejar</button>
+          <button id="disconnect" type="button" class="secondary">Desconectar</button>
         </div>
-        <p id="pairing-feedback" class="feedback" role="status"></p>
+        <p id="pairing-feedback" class="feedback" role="status" aria-live="polite"></p>
       </section>
 
       <section aria-labelledby="status-title">
-        <h2 id="status-title">Status</h2>
+        <h2 id="status-title">Estado</h2>
         <dl>
-          <dt>Device</dt>
-          <dd id="device-name-value">-</dd>
-          <dt>Last heartbeat</dt>
-          <dd id="last-heartbeat">-</dd>
-          <dt>Cooldown until</dt>
-          <dd id="cooldown-until">-</dd>
-          <dt>Caps</dt>
+          <dt>Dispositivo</dt>
+          <dd id="device-name-value">Sin emparejar</dd>
+          <dt>Última señal</dt>
+          <dd id="last-heartbeat">Todavía no</dd>
+          <dt>En pausa hasta</dt>
+          <dd id="cooldown-until">Sin pausa</dd>
+          <dt>Uso</dt>
           <dd id="caps-usage">-</dd>
-          <dt>Next claim</dt>
-          <dd id="next-claim">-</dd>
-          <dt>Active job</dt>
-          <dd id="active-job">-</dd>
-          <dt>Last error</dt>
-          <dd id="last-error">-</dd>
+          <dt>Próxima consulta</dt>
+          <dd id="next-claim">Sin espera</dd>
+          <dt>Publicación activa</dt>
+          <dd id="active-job">Ninguna</dd>
+          <dt>Último error</dt>
+          <dd id="last-error">Ninguno</dd>
         </dl>
         <div class="row">
-          <button id="check-now" type="button" class="secondary">Check now</button>
+          <button id="check-now" type="button" class="secondary">Consultar ahora</button>
         </div>
       </section>
     </main>

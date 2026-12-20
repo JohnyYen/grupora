@@ -12,7 +12,7 @@ import {
 } from "../shared/defaults.ts";
 import { isUiRequest, type UiRequest } from "../shared/protocol.ts";
 import { chromeLocalStore } from "../shared/storage.ts";
-import type { MediaPayload } from "../shared/types.ts";
+import type { ConnectionState, MediaPayload } from "../shared/types.ts";
 import { BackgroundController, JobFailure } from "./controller.ts";
 import { runJobInTab } from "./tab-runner.ts";
 
@@ -76,18 +76,50 @@ const controller = new BackgroundController({
   log,
 });
 
+const BADGE_TEXT: Record<ConnectionState, string> = {
+  unpaired: "",
+  connected: "●",
+  cooldown: "●",
+  revoked: "!",
+  error: "!",
+};
+
+const BADGE_COLOR: Record<ConnectionState, string> = {
+  unpaired: "#6b7280",
+  connected: "#1a7f37",
+  cooldown: "#9a6700",
+  revoked: "#c62828",
+  error: "#c62828",
+};
+
+/** Mirrors the connection state on the toolbar icon; never blocks the claim loop. */
+async function refreshActionBadge(): Promise<void> {
+  try {
+    const status = await controller.status();
+    await chrome.action.setBadgeBackgroundColor({ color: BADGE_COLOR[status.connection] });
+    await chrome.action.setBadgeText({ text: BADGE_TEXT[status.connection] });
+  } catch (error) {
+    log("badge update failed", { error: error instanceof Error ? error.message : String(error) });
+  }
+}
+
 async function handleUiRequest(request: UiRequest): Promise<unknown> {
   switch (request.type) {
-    case "pair":
-      return controller.pair(request.code, request.deviceName);
+    case "pair": {
+      const result = await controller.pair(request.code, request.deviceName);
+      void refreshActionBadge();
+      return result;
+    }
     case "disconnect":
       await controller.disconnect();
+      void refreshActionBadge();
       return { ok: true };
     case "getStatus":
       return controller.status();
     case "checkNow":
       await controller.heartbeat();
       await controller.tick();
+      void refreshActionBadge();
       return controller.status();
   }
 }
@@ -115,18 +147,19 @@ function ensureAlarms(): void {
 
 chrome.runtime.onInstalled.addListener(() => {
   ensureAlarms();
-  void controller.heartbeat();
+  void controller.heartbeat().then(refreshActionBadge);
 });
 
 chrome.runtime.onStartup.addListener(() => {
   ensureAlarms();
-  void controller.heartbeat();
-  void controller.tick();
+  void controller.heartbeat().then(refreshActionBadge);
+  void controller.tick().then(refreshActionBadge);
 });
 
 chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARMS.heartbeat) void controller.heartbeat();
-  if (alarm.name === ALARMS.claim) void controller.tick();
+  if (alarm.name === ALARMS.heartbeat) void controller.heartbeat().then(refreshActionBadge);
+  if (alarm.name === ALARMS.claim) void controller.tick().then(refreshActionBadge);
 });
 
 ensureAlarms();
+void refreshActionBadge();
