@@ -152,7 +152,7 @@ export async function executeJob(deps: FlowDeps, payload: FlowPayload): Promise<
   }
 
   for (;;) {
-    const page = detectOutcome(deps.doc);
+    const page = detectOutcome(deps.doc, { editor, postText: text });
     const mid = interstitial();
     if (mid) return mid;
     if (page.kind === "failure") return { outcome: "failed", reason: page.reason };

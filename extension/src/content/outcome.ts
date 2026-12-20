@@ -1,4 +1,4 @@
-import { findEditor } from "./composer.ts";
+import { findEditor, isVisible } from "./composer.ts";
 import { normalizeText } from "./selectors.ts";
 
 /** Post-submit outcome detection on the group page. */
@@ -51,7 +51,23 @@ function containerText(doc: Document): string {
   return normalizeText(chunks.join(" \n "));
 }
 
-export function detectOutcome(doc: Document): PageOutcome {
+export interface OutcomeOptions {
+  /** The editor we filled; the feed has its own editor that must not confuse us. */
+  editor?: HTMLElement | null;
+  /** Approved post text, used to confirm it now appears outside the composer. */
+  postText?: string;
+}
+
+/** Visible page text with the composer's own text removed. */
+function pageTextWithout(doc: Document, editor?: HTMLElement | null): string {
+  const body = doc.body as (HTMLElement & { innerText?: string }) | null;
+  let text = body?.innerText ?? body?.textContent ?? "";
+  const editorText = editor?.textContent ?? "";
+  if (editorText) text = text.replace(editorText, " ");
+  return normalizeText(text);
+}
+
+export function detectOutcome(doc: Document, options: OutcomeOptions = {}): PageOutcome {
   const text = containerText(doc);
 
   for (const signal of FAILURE_SIGNALS) {
@@ -69,7 +85,17 @@ export function detectOutcome(doc: Document): PageOutcome {
   // Structural fallback: a closed composer is NOT proof of publication - a block
   // page, a rate limit or an unworded error removes it too. Only positive
   // signals above count as success; otherwise the outcome is unverified.
-  if (!findEditor(doc)) {
+  const editor = options.editor ?? findEditor(doc);
+  const composerGone = options.editor
+    ? !options.editor.isConnected || !isVisible(options.editor)
+    : editor === null;
+  const wanted = normalizeText(options.postText ?? "").slice(0, 30);
+  const posted = wanted.length > 0 && pageTextWithout(doc, editor).includes(wanted);
+
+  // The post text visible outside the composer is the strongest evidence that
+  // the submit went through, even when Facebook never shows a toast.
+  if (posted) return { kind: "success", note: "post visible in the group feed" };
+  if (composerGone) {
     return { kind: "uncertain", reason: "composer_closed_without_confirmation" };
   }
 

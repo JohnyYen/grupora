@@ -53,3 +53,30 @@ test("a closed composer without a toast is unverified, not success", () => {
   // error looks the same, so the outcome must not be reported as published.
   assert.equal(detectOutcome(document).kind, "uncertain");
 });
+
+test("a post visible in the feed is a success even while another editor exists", () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const dialog = document.getElementById("composer-dialog");
+  assert.ok(dialog);
+  dialog.hidden = false;
+  const editor = document.querySelector('[contenteditable="true"]') as HTMLElement | null;
+  assert.ok(editor);
+  editor.textContent = "text still in the composer";
+  document.body.insertAdjacentHTML(
+    "beforeend",
+    "<article><p>Marker text published in the group</p></article>",
+  );
+
+  const outcome = detectOutcome(document, { editor, postText: "Marker text published in the group" });
+  assert.equal(outcome.kind, "success");
+});
+
+test("a detached composer editor without feed text is unverified", () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const orphan = document.createElement("div");
+  orphan.setAttribute("contenteditable", "true");
+  orphan.textContent = "orphan";
+
+  const outcome = detectOutcome(document, { editor: orphan, postText: "never posted" });
+  assert.equal(outcome.kind, "uncertain");
+});
