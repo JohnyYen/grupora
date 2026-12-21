@@ -92,6 +92,70 @@ test("times out into timeout when the composer never closes", async () => {
   assert.ok(clock.now() >= Date.parse("2026-12-18T12:00:00Z") + 20_000);
 });
 
+test("keeps polling after the composer closes until the feed renders the post", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  // Facebook closes the dialog before the feed paints: no toast this time.
+  document.getElementById("toast-region")?.remove();
+  const clock = new FakeClock();
+  const started = clock.now();
+  const insertAt = started + 3_000;
+  let inserted = false;
+  const deps = {
+    ...flowDeps(document, clock),
+    sleep: async (ms: number) => {
+      await clock.sleep(ms);
+      if (!inserted && clock.now() >= insertAt) {
+        inserted = true;
+        document.body.insertAdjacentHTML(
+          "beforeend",
+          "<article><p>Scheduled post from Grupora</p></article>",
+        );
+      }
+    },
+  };
+
+  const result = await executeJob(deps, { job: makeJob(), media: [], timeoutMs: 30_000 });
+
+  assert.deepEqual(result, { outcome: "published", reason: "post visible in the group feed" });
+  assert.equal(inserted, true);
+  assert.ok(clock.now() - started < 10_000, "success must land inside the grace window");
+});
+
+test("a composer that closes with no feed post times out only after the grace window", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  document.getElementById("toast-region")?.remove();
+  const clock = new FakeClock();
+  const started = clock.now();
+
+  const result = await executeJob(flowDeps(document, clock), {
+    job: makeJob(),
+    media: [],
+    timeoutMs: 30_000,
+  });
+
+  assert.deepEqual(result, { outcome: "timeout", reason: "composer_closed_without_confirmation" });
+  const elapsed = clock.now() - started;
+  assert.ok(elapsed >= 10_000, `expected the grace window before giving up, got ${elapsed}ms`);
+  assert.ok(elapsed < 30_000, "grace must not run until the global deadline");
+});
+
+test("the grace window never outlives the global deadline", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  document.getElementById("toast-region")?.remove();
+  const clock = new FakeClock();
+  const started = clock.now();
+
+  const result = await executeJob(flowDeps(document, clock), {
+    job: makeJob(),
+    media: [],
+    timeoutMs: 5_000,
+  });
+
+  assert.deepEqual(result, { outcome: "timeout", reason: "composer_closed_without_confirmation" });
+  const elapsed = clock.now() - started;
+  assert.ok(elapsed >= 5_000 && elapsed <= 5_500, `expected the deadline to cap the wait, got ${elapsed}ms`);
+});
+
 test("a login redirect is reported as requires_action without touching the page", async () => {
   const { document } = loadFixture("fake-group-page.html");
   const result = await executeJob(

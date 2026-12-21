@@ -39,6 +39,12 @@ export interface FlowDeps {
 const POLL_MS = 500;
 /** Facebook needs a moment to register attached files before submit is reliable. */
 const MEDIA_SETTLE_MS = 1_000;
+/**
+ * The composer closes as soon as Facebook accepts the submit, but the feed post
+ * can take several more seconds to render. Keep polling in that window instead
+ * of reporting an unverified outcome on the first poll after the dialog closes.
+ */
+const OUTCOME_GRACE_MS = 10_000;
 
 function groupKeyFromUrl(rawUrl: string): string | null {
   try {
@@ -151,18 +157,28 @@ export async function executeJob(deps: FlowDeps, payload: FlowPayload): Promise<
     await deps.sleep(POLL_MS);
   }
 
+  // First moment the composer was gone without any confirmation. The post text
+  // usually shows up in the feed a few seconds later, so `uncertain` only ends
+  // the job once this grace window (never the global deadline) is exhausted.
+  let unconfirmedSince: number | null = null;
   for (;;) {
     const page = detectOutcome(deps.doc, { editor, postText: text });
     const mid = interstitial();
     if (mid) return mid;
     if (page.kind === "failure") return { outcome: "failed", reason: page.reason };
-    if (page.kind === "uncertain") {
-      // Submit was already clicked: the outcome is unverifiable, not a request
-      // for a retry. The backend maps timeout to UNKNOWN for a human to resolve.
-      return { outcome: "timeout", reason: page.reason };
-    }
     if (page.kind === "success") {
       return { outcome: "published", reason: page.note };
+    }
+    if (page.kind === "uncertain") {
+      const now = deps.now();
+      unconfirmedSince ??= now;
+      if (now >= Math.min(unconfirmedSince + OUTCOME_GRACE_MS, deadline)) {
+        // Submit was already clicked: the outcome is unverifiable, not a request
+        // for a retry. The backend maps timeout to UNKNOWN for a human to resolve.
+        return { outcome: "timeout", reason: page.reason };
+      }
+    } else {
+      unconfirmedSince = null;
     }
     if (deps.now() >= deadline) {
       return { outcome: "timeout", reason: "publish_timeout" };
