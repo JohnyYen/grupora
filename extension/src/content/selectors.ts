@@ -49,12 +49,6 @@ export const EDITOR_SELECTORS = [
 
 export const DIALOG_SELECTORS = ['[role="dialog"]', '[aria-modal="true"]'];
 
-export const FILE_INPUT_SELECTORS = [
-  'input[type="file"][accept*="image"]',
-  'input[type="file"][accept*="video"]',
-  'input[type="file"]',
-];
-
 export const SUBMIT_TEXTS = ["post", "publish", "publicar", "postear"];
 
 export const SUBMIT_SELECTORS = [

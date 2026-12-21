@@ -2,7 +2,6 @@ import {
   COMPOSER_DIALOG_SELECTORS,
   CREATE_POST_TEXTS,
   EDITOR_SELECTORS,
-  FILE_INPUT_SELECTORS,
   SUBMIT_SELECTORS,
   SUBMIT_TEXTS,
   matchesAnyText,
@@ -115,12 +114,38 @@ export function findSubmitButton(doc: Document): HTMLElement | null {
   return null;
 }
 
-export function findFileInput(doc: Document): HTMLInputElement | null {
-  for (const selector of FILE_INPUT_SELECTORS) {
-    const input = doc.querySelector(selector);
-    if (input && input.tagName === "INPUT") return input as HTMLInputElement;
+function firstMediaInput(
+  inputs: readonly HTMLInputElement[],
+  allowSingle: boolean,
+): HTMLInputElement | null {
+  let single: HTMLInputElement | null = null;
+  for (const input of inputs) {
+    const accept = input.getAttribute("accept") ?? "";
+    if (!accept.includes("image")) continue;
+    // The composer's media input is multi-file; single-image inputs are
+    // profile, cover and comment uploaders.
+    if (input.multiple) return input;
+    if (allowSingle) single ??= input;
   }
-  return null;
+  return single;
+}
+
+export function findFileInput(doc: Document): HTMLInputElement | null {
+  const dialog = findComposerEditor(doc)?.closest('[role="dialog"]');
+  if (dialog) {
+    const scoped = firstMediaInput(
+      Array.from(dialog.querySelectorAll<HTMLInputElement>('input[type="file"]')),
+      true,
+    );
+    if (scoped) return scoped;
+  }
+  // Facebook may keep the composer input outside the dialog element, but the
+  // page is full of decoy uploaders: only a multi-file image input is trusted
+  // out there, and none at all is better than silently attaching to the wrong one.
+  return firstMediaInput(
+    Array.from(doc.querySelectorAll<HTMLInputElement>('input[type="file"]')),
+    false,
+  );
 }
 
 async function waitUntil(

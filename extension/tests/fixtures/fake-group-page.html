@@ -11,6 +11,10 @@
       <div role="article">
         <p>Moderator note: if a scheduled post fails, try again later from the dashboard.</p>
       </div>
+      <!-- Decoy uploaders, like the real group page: they accept images too, but
+           they belong to the profile/cover editors, not the post composer. -->
+      <input type="file" id="profile-photo-input" accept="image/*,image/heif,image/heic" hidden />
+      <input type="file" id="cover-photo-input" accept="video/*, image/*" hidden />
       <div role="button" tabindex="0" id="create-post-btn">Write something...</div>
     </div>
 

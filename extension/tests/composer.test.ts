@@ -156,6 +156,44 @@ test("attaches media through the file input with a DataTransfer", async () => {
   ]);
 });
 
+test("findFileInput prefers the composer dialog over the page's decoy uploaders", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const deps = composerDeps(document, new FakeClock());
+  await openComposer(deps);
+
+  // The profile/cover inputs come first in the document and accept images too.
+  assert.ok(document.getElementById("profile-photo-input"));
+  assert.equal(findFileInput(document)?.id, "photo-input");
+});
+
+test("findFileInput falls back to a multi-file media input outside the dialog", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const deps = composerDeps(document, new FakeClock());
+  await openComposer(deps);
+  document.getElementById("photo-input")?.remove();
+  document.getElementById("video-input")?.remove();
+
+  const globalInput = document.createElement("input");
+  globalInput.type = "file";
+  globalInput.id = "global-media-input";
+  globalInput.multiple = true;
+  globalInput.accept = "image/*,video/*";
+  document.body.append(globalInput);
+
+  assert.equal(findFileInput(document)?.id, "global-media-input");
+});
+
+test("findFileInput never returns a single-image uploader as the media input", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const deps = composerDeps(document, new FakeClock());
+  await openComposer(deps);
+  document.getElementById("photo-input")?.remove();
+  document.getElementById("video-input")?.remove();
+
+  // Only the profile/cover decoys remain: no media target is better than the wrong one.
+  assert.equal(findFileInput(document), null);
+});
+
 test("attachFiles reports failure when no DataTransfer is available", () => {
   const { document } = loadFixture("fake-group-page.html");
   const input = findFileInput(document);
