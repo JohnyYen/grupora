@@ -131,8 +131,19 @@ async function waitUntil(
   }
 }
 
-/** Clicks the "Write something" entry point if the editor is not already open. */
+/**
+ * Clicks the "Write something" entry point if the editor is not already open.
+ * The tab-runner starts the job as soon as the content script answers, which on
+ * an SPA like Facebook can be before the feed has painted the composer, so the
+ * entry point (or an editor that renders on its own) is awaited, not assumed.
+ */
 export async function openComposer(deps: ComposerDeps): Promise<OpenComposerResult> {
+  if (findEditor(deps.doc)) return "already_open";
+  const appeared = await waitUntil(
+    deps,
+    () => findEditor(deps.doc) !== null || findCreatePostButton(deps.doc) !== null,
+  );
+  if (!appeared) return "timeout";
   if (findEditor(deps.doc)) return "already_open";
   const button = findCreatePostButton(deps.doc);
   if (!button) return "timeout";

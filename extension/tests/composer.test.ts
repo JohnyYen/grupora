@@ -44,6 +44,47 @@ test("openComposer reports timeout when no entry point exists", async () => {
   assert.equal(await openComposer(composerDeps(document, clock)), "timeout");
 });
 
+test("openComposer waits for the entry point to render after the page loads", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  const button = document.getElementById("create-post-btn");
+  assert.ok(button);
+  // The SPA paints the feed after the content script is already answering.
+  button.remove();
+  const clock = new FakeClock();
+  const deps = composerDeps(document, clock);
+  const startedAt = clock.now();
+  const sleep = deps.sleep;
+  deps.sleep = async (ms) => {
+    await sleep(ms);
+    if (!button.isConnected && clock.now() - startedAt >= 1_500) {
+      document.querySelector('[role="main"]')?.append(button);
+    }
+  };
+
+  assert.equal(await openComposer(deps), "opened");
+  assert.ok(findEditor(document));
+});
+
+test("openComposer notices an editor that renders on its own while waiting", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  document.getElementById("create-post-btn")?.remove();
+  const clock = new FakeClock();
+  const deps = composerDeps(document, clock);
+  const startedAt = clock.now();
+  const sleep = deps.sleep;
+  deps.sleep = async (ms) => {
+    await sleep(ms);
+    if (!findEditor(document) && clock.now() - startedAt >= 1_000) {
+      const editor = document.createElement("div");
+      editor.setAttribute("contenteditable", "true");
+      editor.setAttribute("role", "textbox");
+      document.querySelector('[role="main"]')?.append(editor);
+    }
+  };
+
+  assert.equal(await openComposer(deps), "already_open");
+});
+
 test("fills the editor through the paste strategy", async () => {
   const { document } = loadFixture("fake-group-page.html");
   const clock = new FakeClock();
