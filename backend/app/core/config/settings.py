@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -10,6 +11,12 @@ from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 DEFAULT_SECRET_KEY = "dev-secret-change-me-in-production-please-0123456789"
 MIN_SECRET_KEY_LENGTH = 32
+
+
+def running_on_serverless() -> bool:
+    """Whether this process runs inside a Vercel Function."""
+
+    return bool(os.environ.get("VERCEL"))
 
 
 class Settings(BaseSettings):
@@ -27,6 +34,9 @@ class Settings(BaseSettings):
     debug: bool = False
 
     database_url: str = "postgresql+asyncpg://grupora:grupora@localhost:5432/grupora"
+    # auto: one connection per instance when running on Vercel (serverless),
+    # SQLAlchemy defaults elsewhere. standard/serverless force the choice.
+    database_pool_mode: Literal["auto", "standard", "serverless"] = "auto"
 
     secret_key: str = DEFAULT_SECRET_KEY
     access_token_expire_minutes: int = 60 * 24 * 7

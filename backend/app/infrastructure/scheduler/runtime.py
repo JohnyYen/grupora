@@ -1,23 +1,16 @@
 from __future__ import annotations
 
 import logging
-import os
 from datetime import UTC
 from typing import Any
 
-from app.core.config.settings import settings
+from app.core.config.settings import running_on_serverless, settings
 from app.core.database.session import SessionFactory
 from app.infrastructure.scheduler.runner import run_scheduler_tick
 
 logger = logging.getLogger("grupora.scheduler")
 
 JOB_ID = "grupora-scheduler-tick"
-
-
-def running_on_serverless() -> bool:
-    """Whether this process runs inside a serverless function (Vercel)."""
-
-    return bool(os.environ.get("VERCEL"))
 
 
 class SchedulerRuntime:
