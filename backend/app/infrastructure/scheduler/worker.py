@@ -84,6 +84,8 @@ def main(argv: list[str] | None = None) -> None:
 
     if not settings.scheduler_enabled:
         logger.warning("GRUPORA_SCHEDULER_ENABLED is false; the worker has nothing to do")
+        if args.once:
+            print(json.dumps({"skipped": True, "reason": "scheduler disabled"}))
         return
 
     if args.once:

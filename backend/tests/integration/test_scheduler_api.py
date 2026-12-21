@@ -16,11 +16,14 @@ from tests.helpers import (
 )
 
 
-async def test_internal_tick_requires_a_configured_secret(client: AsyncClient, monkeypatch) -> None:
+async def test_internal_tick_without_a_configured_secret_looks_unauthorized(
+    client: AsyncClient, monkeypatch
+) -> None:
     monkeypatch.setattr(settings, "scheduler_secret", "")
     response = await client.get("/api/internal/scheduler/tick")
-    assert response.status_code == 503
-    assert response.json()["code"] == "scheduler_not_configured"
+    # Same response as a wrong secret: configuration is only logged server-side.
+    assert response.status_code == 401
+    assert response.json()["code"] == "authentication_error"
 
 
 async def test_internal_tick_rejects_missing_or_wrong_secret(

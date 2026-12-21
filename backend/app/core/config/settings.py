@@ -9,6 +9,8 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.core.database.urls import normalize_asyncpg_url
+
 DEFAULT_SECRET_KEY = "dev-secret-change-me-in-production-please-0123456789"
 MIN_SECRET_KEY_LENGTH = 32
 
@@ -104,6 +106,11 @@ class Settings(BaseSettings):
         if self.storage_provider == "supabase":
             return f"supabase://{self.supabase_storage_bucket}"
         return str(self.media_root)
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        return normalize_asyncpg_url(value)
 
     @field_validator("cors_origins", mode="before")
     @classmethod

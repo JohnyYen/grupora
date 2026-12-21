@@ -54,7 +54,7 @@ SQLAlchemy async with `asyncpg`, so the URL must start with
 Recommended: **Session pooler** (IPv4 on every plan, prepared statements work):
 
 ```text
-postgresql+asyncpg://postgres.<project-ref>:<password>@<pooler-host>:5432/postgres?sslmode=require
+postgresql+asyncpg://postgres.<project-ref>:<password>@<pooler-host>:5432/postgres?ssl=require
 ```
 
 Also supported: **Transaction pooler** (port 6543). Grupora detects port 6543
@@ -63,7 +63,10 @@ and disables asyncpg/SQLAlchemy prepared-statement caches automatically.
 Notes:
 
 - Percent-encode reserved characters in the password (`@`, `#`, `?`, `&`, `%`, space).
-- `sslmode=require` is forwarded to asyncpg and makes the driver refuse plaintext.
+- `ssl=require` reaches asyncpg as its `ssl` argument and makes the driver
+  refuse plaintext. libpq-style `sslmode=require` also works: Grupora rewrites it
+  because SQLAlchemy forwards query parameters as keyword arguments to
+  `asyncpg.connect()`, which only accepts `ssl`.
 - Direct connections (`db.<project-ref>.supabase.co`) are IPv6-only on Free; the
   shared pooler avoids that.
 - On Vercel the engine uses one pooled connection per function instance
@@ -191,7 +194,7 @@ from a trusted machine (or a CI job) against Supabase:
 
 ```bash
 cd backend
-export GRUPORA_DATABASE_URL='postgresql+asyncpg://postgres.<ref>:<password>@<pooler-host>:5432/postgres?sslmode=require'
+export GRUPORA_DATABASE_URL='postgresql+asyncpg://postgres.<ref>:<password>@<pooler-host>:5432/postgres?ssl=require'
 uv sync
 uv run alembic upgrade head
 uv run alembic current
@@ -378,7 +381,7 @@ publications.
 | `GRUPORA_SECRET_KEY must be ...` | `GRUPORA_ENVIRONMENT=production` with the default/short secret | Set a 32+ char secret |
 | Database timeout / too many connections | Pool too large or wrong pooler | Keep `GRUPORA_DATABASE_POOL_MODE=auto`; prefer the transaction pooler under load |
 | `prepared statement ... already exists` | Transaction pooler with prepared statements | Use a port-6543 URL (Grupora disables caches automatically) or the session pooler |
-| SSL connection error | Missing `?sslmode=require` | Append it to `GRUPORA_DATABASE_URL` |
+| SSL connection error | Missing `?ssl=require` | Append it to `GRUPORA_DATABASE_URL` |
 | Cron returns 401 | `CRON_SECRET` ≠ `GRUPORA_SCHEDULER_SECRET`, or the deployment predates the value | Align both, redeploy |
 | Cron returns 503 | Scheduler disabled or secret missing | `GRUPORA_SCHEDULER_ENABLED=true`, set the secret |
 | Cron never runs | Vercel Hobby only allows daily jobs, or the project is not production | Use Supabase Cron for sub-daily ticks |
@@ -402,6 +405,12 @@ publications.
 - **Rate limiting**: the auth limiter is in-process, so on serverless it is per
   instance rather than global. It still slows brute force but is not a hard
   cluster-wide limit.
+- **Connection pool concurrency**: serverless mode keeps one pooled connection
+  per instance (`pool_size=1`, 10 s checkout timeout). Concurrent requests on
+  the same warm instance queue; a long-held transaction can make others time
+  out. Prefer the transaction pooler and avoid overlapping manual scheduler
+  ticks with heavy UI work. `GRUPORA_DATABASE_POOL_MODE=standard` uses
+  SQLAlchemy's larger default pool, at the cost of more Supabase connections.
 - **Cold starts**: the first request after idle is slower; keep the region close
   to Supabase.
 - **No persistent disk**: all media must live in Supabase Storage; `/tmp` is
@@ -434,9 +443,11 @@ npm run build
 ```
 
 New coverage: scheduler does not start on serverless, internal endpoint auth
-and flags, worker idempotency across runs, Supabase Storage upload/download/
-delete/copy with a mock transport, provider factory selection, and serverless
-pool/prepared-statement configuration.
+(including non-ASCII credentials) and flags, concurrent scheduler ticks,
+worker idempotency across runs, Supabase Storage upload/download/delete/copy
+with a mock transport, provider factory selection, serverless pool and
+prepared-statement configuration, and the `sslmode` → `ssl` normalization
+that keeps asyncpg and Alembic from receiving an unsupported keyword.
 
 ## 12. Rollback
 

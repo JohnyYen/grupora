@@ -3,6 +3,7 @@ destinations, restart recovery, retry safety and content integrity."""
 
 from __future__ import annotations
 
+import asyncio
 import uuid
 from datetime import timedelta
 
@@ -10,6 +11,7 @@ from httpx import AsyncClient
 from sqlalchemy import update
 
 from app.infrastructure.publishers.base import PublishOutcome
+from app.infrastructure.publishers.registry import PublisherRegistry
 from app.modules.campaigns.domain import TargetStatus
 from app.modules.campaigns.models import CampaignTarget
 from app.modules.campaigns.repository import CampaignRepository
@@ -279,3 +281,31 @@ async def test_manual_assist_flow_with_default_adapters(
     assert resolved.json()["status"] == "PUBLISHED"
     detail = await client.get(f"/api/campaigns/{campaign['id']}", headers=auth)
     assert detail.json()["status"] == "COMPLETED"
+
+
+class _SlowAdapter(FakeAdapter):
+    """Keeps the claimed target busy long enough for a second tick to overlap."""
+
+    async def publish(self, request):
+        await asyncio.sleep(0.05)
+        return await super().publish(request)
+
+
+async def test_concurrent_ticks_publish_each_target_once(
+    client: AsyncClient, auth: dict[str, str], session_factory
+) -> None:
+    campaign = await _campaign(client, auth)
+    target_id = campaign["targets"][0]["id"]
+    await make_targets_due(session_factory)
+    adapter = _SlowAdapter()
+
+    async def one_tick():
+        async with session_factory() as session:
+            engine = PublishEngine(session, PublisherRegistry([adapter]))
+            return await engine.tick()
+
+    reports = await asyncio.gather(one_tick(), one_tick())
+
+    assert sum(len(report.processed) for report in reports) == 1
+    assert len(adapter.requests) == 1
+    assert len(await _attempts(client, auth, target_id)) == 1
