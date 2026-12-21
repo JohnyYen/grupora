@@ -32,9 +32,9 @@ Grupora does **not** bypass CAPTCHAs or anti-abuse controls, and no unofficial a
 ```
 Next.js (TypeScript)  ──REST──▶  FastAPI (Python)  ──▶  PostgreSQL
                                      │
-                                     ├── APScheduler (tick trigger only)
+                                     ├── Scheduler tick (APScheduler, cron or worker)
                                      ├── Publisher adapters (official / manual)
-                                     └── Local media storage (checksummed)
+                                     └── Media storage (local or Supabase, checksummed)
 ```
 
 Key design points:
@@ -43,6 +43,11 @@ Key design points:
 - **Content is immutable after approval.** Scheduling copies the post text and media into a campaign snapshot; later edits to the post never change what gets published.
 - **Unknown is never retried automatically.** A crashed or timed-out execution becomes `UNKNOWN`; you must resolve it (mark published or failed) before a retry is possible.
 - Modular monolith: each backend module separates domain rules, persistence, application services and HTTP routers.
+
+## Deployment
+
+- Docker Compose / Render: keep using the quick start below and [render.yaml](./render.yaml).
+- Vercel + Supabase (Frontend and API as two independent Vercel projects, PostgreSQL and Storage on Supabase, cron-driven scheduler): see [docs/deployment-vercel-supabase.md](./docs/deployment-vercel-supabase.md).
 
 ## Quick start (Docker Compose)
 

@@ -7,6 +7,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config.settings import settings
+from app.core.database.session import engine
 from app.core.exceptions.handlers import register_exception_handlers
 from app.infrastructure.scheduler.runtime import scheduler_runtime
 from app.modules.accounts.router import router as accounts_router
@@ -22,6 +23,7 @@ from app.modules.groups.router import router as groups_router
 from app.modules.history.router import router as history_router
 from app.modules.onboarding.router import router as onboarding_router
 from app.modules.overview.router import router as overview_router
+from app.modules.scheduler.internal import router as internal_scheduler_router
 from app.modules.scheduler.router import router as scheduler_router
 from app.modules.settings.router import router as settings_router
 from app.modules.tenancy.router import router as tenancy_router
@@ -35,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await scheduler_runtime.stop()
+        await engine.dispose()
 
 
 def create_app() -> FastAPI:
@@ -76,6 +79,7 @@ def create_app() -> FastAPI:
         overview_router,
         settings_router,
         scheduler_router,
+        internal_scheduler_router,
     ):
         api.include_router(router)
 

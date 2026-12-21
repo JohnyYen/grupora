@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Any, Literal
@@ -8,8 +9,16 @@ from typing import Annotated, Any, Literal
 from pydantic import Field, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.core.database.urls import normalize_asyncpg_url
+
 DEFAULT_SECRET_KEY = "dev-secret-change-me-in-production-please-0123456789"
 MIN_SECRET_KEY_LENGTH = 32
+
+
+def running_on_serverless() -> bool:
+    """Whether this process runs inside a Vercel Function."""
+
+    return bool(os.environ.get("VERCEL"))
 
 
 class Settings(BaseSettings):
@@ -27,6 +36,9 @@ class Settings(BaseSettings):
     debug: bool = False
 
     database_url: str = "postgresql+asyncpg://grupora:grupora@localhost:5432/grupora"
+    # auto: one connection per instance when running on Vercel (serverless),
+    # SQLAlchemy defaults elsewhere. standard/serverless force the choice.
+    database_pool_mode: Literal["auto", "standard", "serverless"] = "auto"
 
     secret_key: str = DEFAULT_SECRET_KEY
     access_token_expire_minutes: int = 60 * 24 * 7
@@ -40,7 +52,21 @@ class Settings(BaseSettings):
     media_root: Path = Path("storage/media")
     media_max_bytes: int = 10 * 1024 * 1024
 
+    # Media backend: the local filesystem (development/Docker) or a private
+    # Supabase Storage bucket (serverless). The secret key never leaves the API.
+    storage_provider: Literal["local", "supabase"] = "local"
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "grupora-media"
+
+    # scheduler_enabled turns scheduled publication processing on at all;
+    # scheduler_inline_enabled only controls the in-process APScheduler loop.
+    # Serverless deployments keep processing enabled and the inline loop off,
+    # driving ticks through the protected internal endpoint or the worker CLI.
     scheduler_enabled: bool = True
+    scheduler_inline_enabled: bool = True
+    # Shared secret for /api/internal/scheduler/*. Empty disables the endpoint.
+    scheduler_secret: str = ""
     scheduler_interval_seconds: int = 15
     scheduler_batch_size: int = 10
     processing_timeout_minutes: int = 10
@@ -73,6 +99,19 @@ class Settings(BaseSettings):
     def is_saas(self) -> bool:
         return self.deployment_mode == "saas"
 
+    @property
+    def media_storage_label(self) -> str:
+        """Human-readable storage backend shown by the settings API."""
+
+        if self.storage_provider == "supabase":
+            return f"supabase://{self.supabase_storage_bucket}"
+        return str(self.media_root)
+
+    @field_validator("database_url")
+    @classmethod
+    def _normalize_database_url(cls, value: str) -> str:
+        return normalize_asyncpg_url(value)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_origins(cls, value: Any) -> Any:
@@ -82,6 +121,22 @@ class Settings(BaseSettings):
                 return json.loads(text)
             return [item.strip() for item in text.split(",") if item.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _require_storage_settings(self) -> Settings:
+        if self.storage_provider == "supabase":
+            missing = [
+                name
+                for name, value in (
+                    ("GRUPORA_SUPABASE_URL", self.supabase_url),
+                    ("GRUPORA_SUPABASE_SERVICE_ROLE_KEY", self.supabase_service_role_key),
+                    ("GRUPORA_SUPABASE_STORAGE_BUCKET", self.supabase_storage_bucket),
+                )
+                if not value.strip()
+            ]
+            if missing:
+                raise ValueError("GRUPORA_STORAGE_PROVIDER=supabase requires " + ", ".join(missing))
+        return self
 
     @model_validator(mode="after")
     def _refuse_insecure_secrets(self) -> Settings:

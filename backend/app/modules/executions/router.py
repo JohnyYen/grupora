@@ -7,10 +7,9 @@ from typing import Annotated
 from fastapi import APIRouter, Query
 from fastapi.responses import Response as FileResponse
 
-from app.core.config.settings import settings
 from app.core.database.deps import DbSession
 from app.core.exceptions.errors import NotFoundError
-from app.infrastructure.storage.media import MediaStorage
+from app.infrastructure.storage import get_media_storage
 from app.modules.auth.dependencies import CurrentTenant
 from app.modules.campaigns.domain import TargetStatus
 from app.modules.campaigns.repository import CampaignRepository
@@ -143,7 +142,7 @@ async def snapshot_media(
     if index < 0 or index >= len(media):
         raise NotFoundError("Media not found in the approved snapshot")
     item = media[index]
-    storage = MediaStorage(settings.media_root)
+    storage = get_media_storage()
     data = storage.read(item["path"])
     if not storage.verify(item["path"], item.get("checksum", "")):
         raise NotFoundError("Snapshot media is corrupted (checksum mismatch)")

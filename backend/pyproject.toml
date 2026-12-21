@@ -39,6 +39,10 @@ dev = [
 [tool.uv]
 package = false
 
+# Vercel's Python runtime loads this ASGI entrypoint (see backend/vercel.json).
+[tool.vercel]
+entrypoint = "app.main:app"
+
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "session"

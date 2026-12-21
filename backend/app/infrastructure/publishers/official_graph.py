@@ -16,7 +16,7 @@ from app.infrastructure.publishers.base import (
     PublishRequest,
     PublishResult,
 )
-from app.infrastructure.storage.media import MediaStorage
+from app.infrastructure.storage import get_media_storage
 from app.modules.accounts.models import ConnectionType
 from app.modules.groups.domain import TargetKind
 
@@ -60,7 +60,7 @@ class OfficialGraphAdapter:
             )
 
         base = settings.facebook_graph_url.rstrip("/")
-        storage = MediaStorage(settings.media_root)
+        storage = get_media_storage()
 
         try:
             async with httpx.AsyncClient(timeout=60) as client:
