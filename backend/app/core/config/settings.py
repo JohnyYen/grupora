@@ -40,7 +40,14 @@ class Settings(BaseSettings):
     media_root: Path = Path("storage/media")
     media_max_bytes: int = 10 * 1024 * 1024
 
+    # scheduler_enabled turns scheduled publication processing on at all;
+    # scheduler_inline_enabled only controls the in-process APScheduler loop.
+    # Serverless deployments keep processing enabled and the inline loop off,
+    # driving ticks through the protected internal endpoint or the worker CLI.
     scheduler_enabled: bool = True
+    scheduler_inline_enabled: bool = True
+    # Shared secret for /api/internal/scheduler/*. Empty disables the endpoint.
+    scheduler_secret: str = ""
     scheduler_interval_seconds: int = 15
     scheduler_batch_size: int = 10
     processing_timeout_minutes: int = 10
