@@ -61,7 +61,8 @@ async def run_forever(interval_seconds: int) -> None:
                     report.expired_extension_claims,
                 )
         except Exception:
-            logger.exception("Worker tick failed; retrying on the next interval")
+            # run_once already logged the traceback; retry on the next interval.
+            pass
         try:
             await asyncio.wait_for(stop.wait(), timeout=interval_seconds)
         except TimeoutError:

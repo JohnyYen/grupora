@@ -20,7 +20,7 @@ from app.infrastructure.scheduler.runner import run_scheduler_tick
 router = APIRouter(prefix="/internal/scheduler", tags=["scheduler"])
 
 
-def presented_secret(request: Request) -> str | None:
+def _presented_secret(request: Request) -> str | None:
     header = request.headers.get("x-scheduler-secret")
     if header:
         return header
@@ -42,7 +42,7 @@ async def internal_tick(request: Request, db: DbSession) -> dict:
             code="scheduler_not_configured",
             status_code=503,
         )
-    presented = presented_secret(request)
+    presented = _presented_secret(request)
     if presented is None or not hmac.compare_digest(presented, secret):
         raise AuthenticationError("Invalid scheduler credentials")
 

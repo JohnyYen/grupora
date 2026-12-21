@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import logging
 from datetime import UTC
-from typing import Any
+from typing import TYPE_CHECKING
 
 from app.core.config.settings import running_on_serverless, settings
 from app.core.database.session import SessionFactory
 from app.infrastructure.scheduler.runner import run_scheduler_tick
+
+if TYPE_CHECKING:
+    from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
 logger = logging.getLogger("grupora.scheduler")
 
@@ -22,7 +25,7 @@ class SchedulerRuntime:
     """
 
     def __init__(self) -> None:
-        self._scheduler: Any | None = None
+        self._scheduler: AsyncIOScheduler | None = None
         self._interval = settings.scheduler_interval_seconds
 
     @property
