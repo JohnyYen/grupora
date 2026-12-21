@@ -30,9 +30,18 @@ export const CREATE_POST_TEXTS = [
   "¿qué estás pensando?",
 ];
 
-export const EDITOR_SELECTORS = [
+/**
+ * Editors that belong to the composer dialog opened from the group entry point.
+ * On a group page the bare contenteditables in the feed are comment boxes, so
+ * only dialog-scoped editors may be treated as the post composer.
+ */
+export const COMPOSER_DIALOG_SELECTORS = [
   '[role="dialog"] [contenteditable="true"][role="textbox"]',
   '[role="dialog"] [contenteditable="true"]',
+];
+
+export const EDITOR_SELECTORS = [
+  ...COMPOSER_DIALOG_SELECTORS,
   '[contenteditable="true"][role="textbox"]',
   '[contenteditable="true"][data-lexical-editor="true"]',
   'div[contenteditable="true"]',

@@ -1,4 +1,5 @@
 import {
+  COMPOSER_DIALOG_SELECTORS,
   CREATE_POST_TEXTS,
   EDITOR_SELECTORS,
   FILE_INPUT_SELECTORS,
@@ -81,6 +82,11 @@ export function findEditor(doc: Document): HTMLElement | null {
   return firstVisible(doc, EDITOR_SELECTORS);
 }
 
+/** The post composer's editor: only editors inside an opened composer dialog. */
+export function findComposerEditor(doc: Document): HTMLElement | null {
+  return firstVisible(doc, COMPOSER_DIALOG_SELECTORS);
+}
+
 export function findCreatePostButton(doc: Document): HTMLElement | null {
   const ctor = htmlElementCtor(doc);
   if (!ctor) return null;
@@ -132,24 +138,28 @@ async function waitUntil(
 }
 
 /**
- * Clicks the "Write something" entry point if the editor is not already open.
- * The tab-runner starts the job as soon as the content script answers, which on
- * an SPA like Facebook can be before the feed has painted the composer, so the
- * entry point (or an editor that renders on its own) is awaited, not assumed.
+ * Clicks the "Write something" entry point if the composer is not already open.
+ *
+ * Two things are deliberately strict here:
+ * - the entry point (or a dialog editor) is awaited because the tab-runner
+ *   starts the job as soon as the content script answers, which on Facebook's
+ *   SPA can be seconds before the feed paints the composer;
+ * - only a dialog editor counts as the composer. The bare contenteditables in
+ *   a group feed are comment boxes, and filling one would post a comment.
  */
 export async function openComposer(deps: ComposerDeps): Promise<OpenComposerResult> {
-  if (findEditor(deps.doc)) return "already_open";
+  if (findComposerEditor(deps.doc)) return "already_open";
   const appeared = await waitUntil(
     deps,
-    () => findEditor(deps.doc) !== null || findCreatePostButton(deps.doc) !== null,
+    () => findComposerEditor(deps.doc) !== null || findCreatePostButton(deps.doc) !== null,
   );
   if (!appeared) return "timeout";
-  if (findEditor(deps.doc)) return "already_open";
+  if (findComposerEditor(deps.doc)) return "already_open";
   const button = findCreatePostButton(deps.doc);
   if (!button) return "timeout";
   deps.log?.("composer: opening via create-post button");
   button.click();
-  const opened = await waitUntil(deps, () => findEditor(deps.doc) !== null);
+  const opened = await waitUntil(deps, () => findComposerEditor(deps.doc) !== null);
   return opened ? "opened" : "timeout";
 }
 

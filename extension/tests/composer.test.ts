@@ -65,7 +65,7 @@ test("openComposer waits for the entry point to render after the page loads", as
   assert.ok(findEditor(document));
 });
 
-test("openComposer notices an editor that renders on its own while waiting", async () => {
+test("openComposer notices a composer dialog that renders on its own while waiting", async () => {
   const { document } = loadFixture("fake-group-page.html");
   document.getElementById("create-post-btn")?.remove();
   const clock = new FakeClock();
@@ -75,14 +75,33 @@ test("openComposer notices an editor that renders on its own while waiting", asy
   deps.sleep = async (ms) => {
     await sleep(ms);
     if (!findEditor(document) && clock.now() - startedAt >= 1_000) {
+      const dialog = document.createElement("div");
+      dialog.setAttribute("role", "dialog");
       const editor = document.createElement("div");
       editor.setAttribute("contenteditable", "true");
       editor.setAttribute("role", "textbox");
-      document.querySelector('[role="main"]')?.append(editor);
+      dialog.append(editor);
+      document.querySelector('[role="main"]')?.append(dialog);
     }
   };
 
   assert.equal(await openComposer(deps), "already_open");
+});
+
+test("openComposer ignores a comment box and opens the post composer instead", async () => {
+  const { document } = loadFixture("fake-group-page.html");
+  // A group feed has visible comment boxes before the composer is opened.
+  const commentBox = document.createElement("div");
+  commentBox.setAttribute("contenteditable", "true");
+  commentBox.setAttribute("role", "textbox");
+  commentBox.setAttribute("aria-label", "Comment as John");
+  document.querySelector('[role="main"]')?.append(commentBox);
+
+  const opened = await openComposer(composerDeps(document, new FakeClock()));
+  assert.equal(opened, "opened");
+  const editor = findEditor(document);
+  assert.ok(editor);
+  assert.equal(editor.closest('[role="dialog"]')?.id, "composer-dialog");
 });
 
 test("fills the editor through the paste strategy", async () => {
