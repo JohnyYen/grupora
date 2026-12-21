@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config.settings import settings
 from app.core.exceptions.errors import ConflictError, NotFoundError, ValidationError
-from app.infrastructure.storage.media import MediaStorage
+from app.infrastructure.storage import get_media_storage
 from app.modules.content.models import MediaAsset, Post, PostStatus
 from app.modules.content.repository import PostRepository
 from app.modules.content.schemas import PostCreate, PostPage, PostUpdate
@@ -21,7 +21,7 @@ class PostService:
     def __init__(self, db: AsyncSession):
         self.db = db
         self.posts = PostRepository(db)
-        self.storage = MediaStorage(settings.media_root)
+        self.storage = get_media_storage()
 
     async def list(
         self,

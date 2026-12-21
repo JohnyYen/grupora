@@ -30,7 +30,7 @@ def _build_read(request: Request, values: dict[str, object]) -> SettingsRead:
         adapter_params=dict(values.get("adapter_params") or {}),
         scheduler_interval_seconds=status["interval_seconds"],
         storage=StorageInfo(
-            media_root=str(settings.media_root), max_bytes=settings.media_max_bytes
+            media_root=settings.media_storage_label, max_bytes=settings.media_max_bytes
         ),
         scheduler=SchedulerStatus(**status),
         adapters=registry.names(),

@@ -46,3 +46,10 @@ class PermissionDeniedError(AppError):
 class SetupRequiredError(AppError):
     code = "setup_required"
     status_code = HTTPStatus.PRECONDITION_REQUIRED
+
+
+class StorageError(AppError):
+    """The configured media storage backend failed or is unreachable."""
+
+    code = "storage_error"
+    status_code = HTTPStatus.BAD_GATEWAY

@@ -71,3 +71,23 @@ def test_real_stripe_webhook_secret_is_accepted_in_production() -> None:
         billing_webhook_secret="whsec_9d8f7a6b5c4d3e2f1a0b",
     )
     assert config.billing_provider == "stripe"
+
+
+def test_supabase_storage_requires_credentials() -> None:
+    with pytest.raises(ValidationError, match="GRUPORA_SUPABASE_URL"):
+        make_settings(storage_provider="supabase")
+
+
+def test_supabase_storage_accepts_a_complete_configuration() -> None:
+    config = make_settings(
+        storage_provider="supabase",
+        supabase_url="https://project.supabase.co",
+        supabase_service_role_key="secret",
+        supabase_storage_bucket="media",
+    )
+    assert config.media_storage_label == "supabase://media"
+
+
+def test_local_storage_label_is_the_media_root() -> None:
+    config = make_settings(media_root="/srv/grupora/media")
+    assert config.media_storage_label == "/srv/grupora/media"

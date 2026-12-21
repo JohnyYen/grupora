@@ -40,6 +40,13 @@ class Settings(BaseSettings):
     media_root: Path = Path("storage/media")
     media_max_bytes: int = 10 * 1024 * 1024
 
+    # Media backend: the local filesystem (development/Docker) or a private
+    # Supabase Storage bucket (serverless). The secret key never leaves the API.
+    storage_provider: Literal["local", "supabase"] = "local"
+    supabase_url: str = ""
+    supabase_service_role_key: str = ""
+    supabase_storage_bucket: str = "grupora-media"
+
     # scheduler_enabled turns scheduled publication processing on at all;
     # scheduler_inline_enabled only controls the in-process APScheduler loop.
     # Serverless deployments keep processing enabled and the inline loop off,
@@ -80,6 +87,14 @@ class Settings(BaseSettings):
     def is_saas(self) -> bool:
         return self.deployment_mode == "saas"
 
+    @property
+    def media_storage_label(self) -> str:
+        """Human-readable storage backend shown by the settings API."""
+
+        if self.storage_provider == "supabase":
+            return f"supabase://{self.supabase_storage_bucket}"
+        return str(self.media_root)
+
     @field_validator("cors_origins", mode="before")
     @classmethod
     def _parse_origins(cls, value: Any) -> Any:
@@ -89,6 +104,22 @@ class Settings(BaseSettings):
                 return json.loads(text)
             return [item.strip() for item in text.split(",") if item.strip()]
         return value
+
+    @model_validator(mode="after")
+    def _require_storage_settings(self) -> Settings:
+        if self.storage_provider == "supabase":
+            missing = [
+                name
+                for name, value in (
+                    ("GRUPORA_SUPABASE_URL", self.supabase_url),
+                    ("GRUPORA_SUPABASE_SERVICE_ROLE_KEY", self.supabase_service_role_key),
+                    ("GRUPORA_SUPABASE_STORAGE_BUCKET", self.supabase_storage_bucket),
+                )
+                if not value.strip()
+            ]
+            if missing:
+                raise ValueError("GRUPORA_STORAGE_PROVIDER=supabase requires " + ", ".join(missing))
+        return self
 
     @model_validator(mode="after")
     def _refuse_insecure_secrets(self) -> Settings:

@@ -6,9 +6,8 @@ from datetime import UTC, datetime, timedelta
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config.settings import settings
 from app.core.exceptions.errors import ConflictError, NotFoundError, ValidationError
-from app.infrastructure.storage.media import MediaStorage
+from app.infrastructure.storage import get_media_storage
 from app.modules.campaigns.domain import (
     CampaignStatus,
     TargetStatus,
@@ -76,7 +75,7 @@ class CampaignService:
         self.db = db
         self.campaigns = CampaignRepository(db)
         self.posts = PostRepository(db)
-        self.storage = MediaStorage(settings.media_root)
+        self.storage = get_media_storage()
 
     # ---------------------------------------------------------------- queries
 

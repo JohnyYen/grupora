@@ -7,14 +7,13 @@ from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.config.settings import settings
 from app.core.exceptions.errors import (
     ConflictError,
     NotFoundError,
     PermissionDeniedError,
     ValidationError,
 )
-from app.infrastructure.storage.media import MediaStorage
+from app.infrastructure.storage import get_media_storage
 from app.modules.campaigns.domain import TargetStatus, compute_campaign_status, utcnow
 from app.modules.campaigns.models import Campaign, CampaignTarget
 from app.modules.campaigns.repository import CampaignRepository
@@ -325,7 +324,7 @@ class ExtensionService:
         path = item.get("path")
         if not path:
             raise NotFoundError("Media not found in the approved snapshot")
-        storage = MediaStorage(settings.media_root)
+        storage = get_media_storage()
         try:
             data = storage.read(path)
         except FileNotFoundError as exc:
