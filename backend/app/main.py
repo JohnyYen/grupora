@@ -7,6 +7,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config.settings import settings
+from app.core.database.session import engine
 from app.core.exceptions.handlers import register_exception_handlers
 from app.infrastructure.scheduler.runtime import scheduler_runtime
 from app.modules.accounts.router import router as accounts_router
@@ -36,6 +37,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         await scheduler_runtime.stop()
+        await engine.dispose()
 
 
 def create_app() -> FastAPI:

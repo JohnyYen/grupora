@@ -1,0 +1,15 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "app/main.py": {
+      "maxDuration": 300,
+      "excludeFiles": "{tests/**,storage/**,alembic/**}"
+    }
+  },
+  "crons": [
+    {
+      "path": "/api/internal/scheduler/tick",
+      "schedule": "0 3 * * *"
+    }
+  ]
+}
